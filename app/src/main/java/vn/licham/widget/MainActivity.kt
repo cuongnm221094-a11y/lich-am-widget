@@ -1,6 +1,9 @@
 package vn.licham.widget
 
 import android.app.Activity
+import android.content.ClipData
+import android.content.ClipboardManager
+import android.content.Context
 import android.content.pm.PackageManager
 import android.graphics.Color
 import android.os.Bundle
@@ -12,7 +15,7 @@ import android.widget.TextView
 
 /**
  * Màn hình chính thuần Android Framework (không cần AppCompat/AndroidX).
- * Chứa 4 tab: Lịch, Đổi ngày, Nhắc lịch, Widget.
+ * Chứa 4 tab: Lịch, Đổi ngày, Nhắc lịch, Widget và thanh footer tác giả & donate.
  */
 class MainActivity : Activity() {
 
@@ -73,7 +76,7 @@ class MainActivity : Activity() {
         // Thanh điều hướng 4 tab dưới cùng
         val navBar = ui.row().apply {
             setBackgroundColor(Pal.CARD)
-            setPadding(ui.dp(4), ui.dp(6), ui.dp(4), ui.dp(6))
+            setPadding(ui.dp(4), ui.dp(6), ui.dp(4), ui.dp(4))
         }
         val labels = listOf("📅\nLịch", "🔄\nĐổi ngày", "🔔\nNhắc lịch", "🎨\nWidget")
         tabButtons = labels.mapIndexed { idx, txt ->
@@ -84,6 +87,34 @@ class MainActivity : Activity() {
             }.also { navBar.addView(it, ui.lpWeight(1f)) }
         }
         root.addView(navBar, ui.lpMatch())
+
+        // Footer: Thông tin tác giả & Donate (chạm để sao chép STK)
+        val divider = View(this).apply { setBackgroundColor(Pal.BORDER) }
+        root.addView(divider, LinearLayout.LayoutParams(LinearLayout.LayoutParams.MATCH_PARENT, 1))
+
+        val footer = ui.col().apply {
+            setBackgroundColor(Pal.BG)
+            gravity = Gravity.CENTER
+            setPadding(ui.dp(10), ui.dp(5), ui.dp(10), ui.dp(6))
+            setOnClickListener {
+                val cm = getSystemService(Context.CLIPBOARD_SERVICE) as? ClipboardManager
+                cm?.setPrimaryClip(ClipData.newPlainText("Vietcombank", DONATE_ACCOUNT))
+                ui.toast("Đã sao chép STK: $DONATE_ACCOUNT (Vietcombank)")
+            }
+        }
+        footer.addView(
+            ui.tv("Tác giả • Lịch Âm & Widget v1.0.1", 10.5f, Pal.SUB).apply {
+                gravity = Gravity.CENTER
+            },
+            ui.lpMatch()
+        )
+        footer.addView(
+            ui.tv("❤️ Donate ủng hộ tác giả 1017851916 Vietcombank", 11.5f, Pal.AMBER, bold = true).apply {
+                gravity = Gravity.CENTER
+            },
+            ui.lpMatch(topDp = 1)
+        )
+        root.addView(footer, ui.lpMatch())
 
         setContentView(root)
         selectTab(0)
@@ -139,5 +170,6 @@ class MainActivity : Activity() {
 
     companion object {
         private const val REQ_PERM = 1001
+        private const val DONATE_ACCOUNT = "1017851916"
     }
 }

@@ -30,8 +30,8 @@
 
 ## Tải file APK
 
-- Tải trực tiếp tại mục **Releases** (`v1.0.0`) hoặc trong thư mục [`releases/lich-am-widget-v1.0.0-release.apk`](releases/lich-am-widget-v1.0.0-release.apk).
-- **SHA-256**: `bff606dc2f90741ca2a7f4cf04f33719b810f74fc14023b11086c503f9a8f6d5`
+- Tải trực tiếp tại mục **Releases** (`v1.0.1`) hoặc trong thư mục [`releases/lich-am-widget-v1.0.1-release.apk`](releases/lich-am-widget-v1.0.1-release.apk).
+- **SHA-256 (`v1.0.1`)**: `0c4d2a82f74349129fe6b60f4886e2b533a3431717b98784ad4cec229beaf603`
 
 ## Hướng dẫn tự build từ mã nguồn
 
@@ -47,3 +47,9 @@
    gradle testReleaseUnitTest assembleRelease
    ```
 3. APK đầu ra nằm tại `app/build/outputs/apk/release/app-release.apk`.
+
+---
+
+## Tác giả & Donate
+
+❤️ **Donate ủng hộ tác giả `1017851916` Vietcombank**

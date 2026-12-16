@@ -1,0 +1,9 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="app_name">Lịch Âm</string>
+    <string name="widget_desc">Lịch Âm Việt Nam, Thời tiết &amp; AQI</string>
+    <string name="widget_2x1_label">Lịch Âm 2x1</string>
+    <string name="widget_4x1_label">Lịch Âm 4x1</string>
+    <string name="widget_4x2_label">Lịch Âm 4x2</string>
+    <string name="widget_4x3_label">Lịch Âm 4x3</string>
+</resources>

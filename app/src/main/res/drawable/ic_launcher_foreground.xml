@@ -1,0 +1,27 @@
+<?xml version="1.0" encoding="utf-8"?>
+<vector xmlns:android="http://schemas.android.com/apk/res/android"
+    android:width="108dp"
+    android:height="108dp"
+    android:viewportWidth="108"
+    android:viewportHeight="108">
+    <!-- Calendar card -->
+    <path
+        android:fillColor="#F8FAFC"
+        android:pathData="M28,34 C28,30.69 30.69,28 34,28 L74,28 C77.31,28 80,30.69 80,34 L80,74 C80,77.31 77.31,80 74,80 L34,80 C30.69,80 28,77.31 28,74 Z" />
+    <!-- Red top bar -->
+    <path
+        android:fillColor="#DC2626"
+        android:pathData="M28,34 C28,30.69 30.69,28 34,28 L74,28 C77.31,28 80,30.69 80,34 L80,43 L28,43 Z" />
+    <!-- Calendar rings -->
+    <path
+        android:fillColor="#E2E8F0"
+        android:pathData="M40,24 L44,24 L44,33 L40,33 Z M64,24 L68,24 L68,33 L64,33 Z" />
+    <!-- Crescent moon symbol -->
+    <path
+        android:fillColor="#F59E0B"
+        android:pathData="M56,49 C48.8,49 43,54.8 43,62 C43,69.2 48.8,75 56,75 C60.2,75 63.9,73 66.3,69.9 C64.9,70.4 63.4,70.7 61.8,70.7 C55.2,70.7 49.8,65.3 49.8,58.7 C49.8,54.5 52,50.8 55.3,48.7 C55.5,48.9 55.8,49 56,49 Z" />
+    <!-- Star accent -->
+    <path
+        android:fillColor="#F59E0B"
+        android:pathData="M65,52 L66.5,55.5 L70,56 L67.3,58.4 L68,62 L65,60.1 L62,62 L62.7,58.4 L60,56 L63.5,55.5 Z" />
+</vector>

@@ -1,0 +1,44 @@
+<?xml version="1.0" encoding="utf-8"?>
+<FrameLayout xmlns:android="http://schemas.android.com/apk/res/android"
+    android:layout_width="match_parent"
+    android:layout_height="match_parent">
+
+    <ViewFlipper
+        android:id="@+id/fx_rain"
+        android:layout_width="match_parent"
+        android:layout_height="match_parent"
+        android:autoStart="true"
+        android:flipInterval="1500"
+        android:inAnimation="@anim/fx_dn_in_1500"
+        android:outAnimation="@anim/fx_dn_out_1500"
+        android:visibility="gone">
+        <ImageView android:id="@+id/fx_rain_a" android:layout_width="match_parent" android:layout_height="match_parent" android:scaleType="fitXY" android:contentDescription="@null" />
+        <ImageView android:id="@+id/fx_rain_b" android:layout_width="match_parent" android:layout_height="match_parent" android:scaleType="fitXY" android:contentDescription="@null" />
+    </ViewFlipper>
+
+    <ViewFlipper
+        android:id="@+id/fx_snow"
+        android:layout_width="match_parent"
+        android:layout_height="match_parent"
+        android:autoStart="true"
+        android:flipInterval="3500"
+        android:inAnimation="@anim/fx_dn_in_3500"
+        android:outAnimation="@anim/fx_dn_out_3500"
+        android:visibility="gone">
+        <ImageView android:id="@+id/fx_snow_a" android:layout_width="match_parent" android:layout_height="match_parent" android:scaleType="fitXY" android:contentDescription="@null" />
+        <ImageView android:id="@+id/fx_snow_b" android:layout_width="match_parent" android:layout_height="match_parent" android:scaleType="fitXY" android:contentDescription="@null" />
+    </ViewFlipper>
+
+    <ViewFlipper
+        android:id="@+id/fx_glow"
+        android:layout_width="match_parent"
+        android:layout_height="match_parent"
+        android:autoStart="true"
+        android:flipInterval="4500"
+        android:inAnimation="@anim/fx_fade_in_4500"
+        android:outAnimation="@anim/fx_fade_out_4500"
+        android:visibility="gone">
+        <ImageView android:id="@+id/fx_glow_a" android:layout_width="match_parent" android:layout_height="match_parent" android:scaleType="fitXY" android:contentDescription="@null" />
+        <ImageView android:id="@+id/fx_glow_b" android:layout_width="match_parent" android:layout_height="match_parent" android:scaleType="fitXY" android:contentDescription="@null" />
+    </ViewFlipper>
+</FrameLayout>

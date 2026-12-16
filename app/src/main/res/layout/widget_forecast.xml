@@ -1,0 +1,33 @@
+<?xml version="1.0" encoding="utf-8"?>
+<LinearLayout xmlns:android="http://schemas.android.com/apk/res/android"
+    android:id="@+id/forecast_area"
+    android:layout_width="match_parent"
+    android:layout_height="wrap_content"
+    android:layout_marginTop="6dp"
+    android:background="@drawable/bg_chip"
+    android:baselineAligned="false"
+    android:orientation="horizontal"
+    android:paddingHorizontal="6dp"
+    android:paddingVertical="5dp">
+
+    <LinearLayout android:layout_width="0dp" android:layout_height="wrap_content" android:layout_weight="1" android:gravity="center" android:orientation="vertical">
+        <TextView android:id="@+id/f0_l" android:layout_width="wrap_content" android:layout_height="wrap_content" android:textColor="#94A3B8" android:textSize="10sp" android:text="H.NAY" />
+        <TextView android:id="@+id/f0_i" android:layout_width="wrap_content" android:layout_height="wrap_content" android:textSize="16sp" android:text="☀️" />
+        <TextView android:id="@+id/f0_t" android:layout_width="wrap_content" android:layout_height="wrap_content" android:textColor="#FFFFFF" android:textSize="11sp" android:textStyle="bold" android:text="--°/--°" />
+        <TextView android:id="@+id/f0_p" android:layout_width="wrap_content" android:layout_height="wrap_content" android:textColor="#38BDF8" android:textSize="9sp" android:text="💧 --%" />
+    </LinearLayout>
+
+    <LinearLayout android:layout_width="0dp" android:layout_height="wrap_content" android:layout_weight="1" android:gravity="center" android:orientation="vertical">
+        <TextView android:id="@+id/f1_l" android:layout_width="wrap_content" android:layout_height="wrap_content" android:textColor="#94A3B8" android:textSize="10sp" android:text="NGÀY MAI" />
+        <TextView android:id="@+id/f1_i" android:layout_width="wrap_content" android:layout_height="wrap_content" android:textSize="16sp" android:text="⛅" />
+        <TextView android:id="@+id/f1_t" android:layout_width="wrap_content" android:layout_height="wrap_content" android:textColor="#FFFFFF" android:textSize="11sp" android:textStyle="bold" android:text="--°/--°" />
+        <TextView android:id="@+id/f1_p" android:layout_width="wrap_content" android:layout_height="wrap_content" android:textColor="#38BDF8" android:textSize="9sp" android:text="💧 --%" />
+    </LinearLayout>
+
+    <LinearLayout android:layout_width="0dp" android:layout_height="wrap_content" android:layout_weight="1" android:gravity="center" android:orientation="vertical">
+        <TextView android:id="@+id/f2_l" android:layout_width="wrap_content" android:layout_height="wrap_content" android:textColor="#94A3B8" android:textSize="10sp" android:text="NGÀY KIA" />
+        <TextView android:id="@+id/f2_i" android:layout_width="wrap_content" android:layout_height="wrap_content" android:textSize="16sp" android:text="🌦️" />
+        <TextView android:id="@+id/f2_t" android:layout_width="wrap_content" android:layout_height="wrap_content" android:textColor="#FFFFFF" android:textSize="11sp" android:textStyle="bold" android:text="--°/--°" />
+        <TextView android:id="@+id/f2_p" android:layout_width="wrap_content" android:layout_height="wrap_content" android:textColor="#38BDF8" android:textSize="9sp" android:text="💧 --%" />
+    </LinearLayout>
+</LinearLayout>

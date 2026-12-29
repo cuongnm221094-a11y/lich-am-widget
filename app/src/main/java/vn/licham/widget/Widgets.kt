@@ -40,13 +40,17 @@ object LockSync {
     }
 
     fun fetchWeatherAndSyncAll(ctx: Context, force: Boolean, onDone: (() -> Unit)? = null) {
+        fetchWeatherAndSyncAllResult(ctx, force) { onDone?.invoke() }
+    }
+
+    fun fetchWeatherAndSyncAllResult(ctx: Context, force: Boolean, onDone: ((Boolean) -> Unit)? = null) {
         val appCtx = ctx.applicationContext
         executor.execute {
-            Weather.fetch(appCtx, force)
+            val ok = Weather.fetch(appCtx, force)
             Renderer.updateAll(appCtx)
             LockNotification.sync(appCtx)
             LockWallpaper.applyNow(appCtx, force = false)
-            onDone?.invoke()
+            onDone?.invoke(ok)
         }
     }
 

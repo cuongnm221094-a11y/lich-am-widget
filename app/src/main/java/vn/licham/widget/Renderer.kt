@@ -132,7 +132,7 @@ object Renderer {
 
     fun readWeatherSnapshot(ctx: Context, today: LocalDate = LocalDate.now()): WeatherSnapshot {
         val cached = Weather.cached(ctx)
-        val place = cached?.city?.takeIf { it.isNotBlank() } ?: Prefs.place(ctx)
+        val place = Prefs.place(ctx)
 
         if (cached == null) {
             return WeatherSnapshot(

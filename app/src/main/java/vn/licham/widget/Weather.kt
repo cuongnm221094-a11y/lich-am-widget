@@ -52,7 +52,7 @@ object Weather {
     private const val FORCE_COOLDOWN_MS = 20 * 1000L
     private const val TIMEOUT_MS = 8000
     private const val MAX_BODY_BYTES = 256 * 1024
-    private const val USER_AGENT = "LichAmWidget/1.2.0 (vn.licham.widget)"
+    private const val USER_AGENT = "LichAmWidget/1.2.1 (vn.licham.widget)"
 
     fun fetch(ctx: Context, force: Boolean): Boolean {
         val prefs = Prefs.get(ctx)

@@ -1,5 +1,6 @@
 package vn.licham.widget
 
+import android.Manifest
 import android.app.Activity
 import android.content.ClipData
 import android.content.ClipboardManager
@@ -33,8 +34,10 @@ class MainActivity : Activity() {
     private lateinit var lockTab: LockTab
 
     private var currentTab = 0
+    private var pendingRequireAll = true
+    private var pendingShowDefaultDeniedToast = true
     private var pendingCallback: (() -> Unit)? = null
-    private var pendingDeniedCallback: (() -> Unit)? = null
+    private var pendingDeniedCallback: ((Boolean) -> Unit)? = null
     private var pendingImageCallback: ((Uri) -> Unit)? = null
 
     override fun onCreate(savedInstanceState: Bundle?) {
@@ -95,7 +98,18 @@ class MainActivity : Activity() {
         )
         widgetTab = WidgetTab(
             ui = ui,
-            askPerm = { p, ok -> askPermission(p, ok) },
+            askLocationPerm = { requireFine, ok, deny ->
+                askPermissions(
+                    permissions = arrayOf(
+                        Manifest.permission.ACCESS_COARSE_LOCATION,
+                        Manifest.permission.ACCESS_FINE_LOCATION
+                    ),
+                    requireAll = requireFine,
+                    onGranted = ok,
+                    onDenied = deny,
+                    showToastOnDeny = false
+                )
+            },
             onThemeChanged = { recreate() },
             onWeatherUpdated = {
                 homeTab.refresh()
@@ -146,7 +160,7 @@ class MainActivity : Activity() {
             }
         }
         footer.addView(
-            ui.tv("Tác giả • Lịch Âm & Widget v1.2.0", 10.5f, ui.c.sub).apply {
+            ui.tv("Tác giả • Lịch Âm & Widget v1.2.1", 10.5f, ui.c.sub).apply {
                 gravity = Gravity.CENTER
             },
             ui.lpMatch()
@@ -204,14 +218,42 @@ class MainActivity : Activity() {
         }
     }
 
+    override fun onDestroy() {
+        Gps.cancelActive()
+        super.onDestroy()
+    }
+
     private fun askPermission(permission: String, onGranted: () -> Unit, onDenied: () -> Unit = {}) {
-        if (checkSelfPermission(permission) == PackageManager.PERMISSION_GRANTED) {
+        askPermissions(
+            permissions = arrayOf(permission),
+            requireAll = true,
+            onGranted = onGranted,
+            onDenied = { onDenied() },
+            showToastOnDeny = true
+        )
+    }
+
+    private fun askPermissions(
+        permissions: Array<String>,
+        requireAll: Boolean,
+        onGranted: () -> Unit,
+        onDenied: (Boolean) -> Unit = {},
+        showToastOnDeny: Boolean = true
+    ) {
+        val alreadyGranted = if (requireAll) {
+            permissions.all { checkSelfPermission(it) == PackageManager.PERMISSION_GRANTED }
+        } else {
+            permissions.any { checkSelfPermission(it) == PackageManager.PERMISSION_GRANTED }
+        }
+        if (alreadyGranted) {
             onGranted()
             return
         }
+        pendingRequireAll = requireAll
+        pendingShowDefaultDeniedToast = showToastOnDeny
         pendingCallback = onGranted
         pendingDeniedCallback = onDenied
-        requestPermissions(arrayOf(permission), REQ_PERM)
+        requestPermissions(permissions, REQ_PERM)
     }
 
     private fun pickImage(onPicked: (Uri) -> Unit) {
@@ -252,13 +294,24 @@ class MainActivity : Activity() {
         if (requestCode == REQ_PERM) {
             val okCb = pendingCallback
             val denyCb = pendingDeniedCallback
+            val reqAll = pendingRequireAll
+            val showToast = pendingShowDefaultDeniedToast
             pendingCallback = null
             pendingDeniedCallback = null
-            if (grantResults.isNotEmpty() && grantResults[0] == PackageManager.PERMISSION_GRANTED) {
+            val granted = grantResults.isNotEmpty() && if (reqAll) {
+                grantResults.all { it == PackageManager.PERMISSION_GRANTED }
+            } else {
+                grantResults.any { it == PackageManager.PERMISSION_GRANTED }
+            }
+            if (granted) {
                 okCb?.invoke()
             } else {
-                denyCb?.invoke()
-                ui.toast("Bạn chưa cấp quyền — ứng dụng vẫn hoạt động bình thường với chế độ thủ công.")
+                val permanentlyDenied = permissions.isNotEmpty() &&
+                    permissions.none { shouldShowRequestPermissionRationale(it) }
+                denyCb?.invoke(permanentlyDenied)
+                if (showToast) {
+                    ui.toast("Bạn chưa cấp quyền — ứng dụng vẫn hoạt động bình thường với chế độ thủ công.")
+                }
             }
         }
     }

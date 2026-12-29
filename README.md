@@ -1,8 +1,8 @@
 # Lịch Âm & Widget Thời Tiết (`vn.licham.widget`)
 
-Ứng dụng **Lịch Âm Việt Nam, Phong Thủy & Widget Thời tiết/AQI** dành cho **Android 12 trở lên (`minSdk = 31`, `targetSdk = 35`)**, viết 100% bằng **Kotlin thuần** (Android Framework, **0 thư viện bên thứ 3**), build ở chế độ **Release chuẩn bảo mật** (R8 minify + shrink resources, ký APK Signature Scheme v3, dung lượng chỉ **~240 KB**).
+Ứng dụng **Lịch Âm Việt Nam, Phong Thủy & Widget Thời tiết/AQI** dành cho **Android 12 trở lên (`minSdk = 31`, `targetSdk = 35`)**, viết 100% bằng **Kotlin thuần** (Android Framework, **0 thư viện bên thứ 3**), build ở chế độ **Release chuẩn bảo mật** (R8 minify + shrink resources, ký APK Signature Scheme v3, dung lượng chỉ **~259 KB**).
 
-## Tính năng đầy đủ (v1.2.0)
+## Tính năng đầy đủ (v1.2.1)
 
 1. **Lịch Âm / Dương & Chi tiết ngày đầy đủ (`📅 Lịch`)**:
    - Thẻ **Hero Thời tiết & AQI** ở đầu trang (kèm nút cập nhật nhanh và hiển thị nguồn thời tiết đang dùng).
@@ -16,9 +16,10 @@
    - **Chọn ngày tốt**: lọc ngày đẹp trong 90 ngày tới theo 6 mục đích (Cưới hỏi, Khai trương, Động thổ, Nhập trạch, Xuất hành, Ký kết) tránh Tam Nương, Nguyệt Kỵ và tuổi xung.
    - **Văn khấn cổ truyền**: 6 bài văn khấn chuẩn Việt Nam (Mùng 1/Rằm, Thần Tài – Thổ Địa, Ngày giỗ, Động thổ, Nhập trạch, Khai trương) kèm nút sao chép nhanh.
    - **Nhắc lịch & Ngày giỗ**: tự động thông báo Mùng 1, Rằm, lễ lớn và sự kiện/ngày giỗ cá nhân theo giờ chọn (`BootReceiver` khôi phục sau khởi động lại).
-4. **Cài đặt, Đa nguồn Thời tiết & Studio Widget (`🎨 Cài đặt`)**:
+4. **Cài đặt, Định vị hiện tại, Đa nguồn Thời tiết & Studio Widget (`🎨 Cài đặt`)**:
    - **Giao diện Sáng / Tối / Theo hệ thống** áp dụng xuyên suốt toàn ứng dụng.
    - **5 nguồn Thời tiết HTTPS** có tự động dự phòng về Open-Meteo: *Open-Meteo* (miễn phí), *MET Norway / Yr.no* (miễn phí), *wttr.in* (miễn phí), *OpenWeatherMap* (tùy chọn API key), *WeatherAPI.com* (tùy chọn API key).
+   - **Định vị vị trí hiện tại đa nguồn & chọn nhanh 63 tỉnh/thành**: dò song song Fused / Mạng / GPS kèm fallback cho máy OEM (timeout 10 giây), phân giải địa danh Việt Nam 4 tầng (Android Geocoder API 33+ → BigDataCloud HTTPS → Nominatim HTTPS → tỉnh/thành gần nhất offline).
    - **4 Widget màn hình chính (`2x1`, `4x1`, `4x2`, `4x3`)** + **6 preset Glass** (*Kính mờ Tối, Kính mờ Sáng, Xanh Đêm, Hoàng Hôn, Lục Bảo, Trong suốt*), hiệu ứng thời tiết động, và **chọn ứng dụng mở nhanh** khi chạm từng vùng trên Widget (Đồng hồ / Lịch / Thời tiết).
 5. **Widget ngoài màn hình khóa (`🔒 Khóa` — đủ cả 3 phương án)**:
    - **Phương án 1**: Widget gốc chuẩn `home_screen|keyguard` + Widget gọn **`Lịch Âm Màn hình khóa`** (`WidgetLock`) không lặp đồng hồ hệ thống (tương thích Android 16+/17 & Samsung Good Lock → LockStar).
@@ -33,14 +34,14 @@
 | Chế độ build | **Release** (`debuggable = false`), bật **R8** (`isMinifyEnabled = true`, `isShrinkResources = true`) |
 | Chữ ký APK | Release Keystore riêng (RSA 2048-bit, **APK Signature Scheme v3**) |
 | Sao lưu dữ liệu | `android:allowBackup="false"` (không sao lưu tọa độ GPS hay API key thời tiết) |
-| Bảo mật mạng | `network_security_config.xml` chặn toàn bộ HTTP (`cleartextTrafficPermitted="false"`), chỉ cho phép 6 domain HTTPS hợp lệ; giới hạn phản hồi 256 KB, timeout 8s, cooldown chống spam |
-| Quyền tối thiểu | Chỉ dùng `INTERNET`, `ACCESS_COARSE_LOCATION` (chỉ khi nhấn lấy vị trí), `POST_NOTIFICATIONS`, `RECEIVE_BOOT_COMPLETED`, `SET_WALLPAPER`. **Không dùng `ACCESS_BACKGROUND_LOCATION`, `ACCESS_FINE_LOCATION`, quyền đọc ảnh hay `AccessibilityService`** |
+| Bảo mật mạng | `network_security_config.xml` chặn toàn bộ HTTP (`cleartextTrafficPermitted="false"`), chỉ cho phép các domain HTTPS thời tiết & geocoding hợp lệ; giới hạn dung lượng phản hồi, timeout ngắn, chặn redirect HTTP |
+| Quyền tối thiểu | Chỉ dùng `INTERNET`, `ACCESS_COARSE_LOCATION` & `ACCESS_FINE_LOCATION` (chỉ đọc 1 lần khi nhấn lấy vị trí — người dùng tự chọn Gần đúng hoặc Chính xác trên Android 12+), `POST_NOTIFICATIONS`, `RECEIVE_BOOT_COMPLETED`, `SET_WALLPAPER`. **Không dùng `ACCESS_BACKGROUND_LOCATION`, quyền đọc bộ nhớ/ảnh hay `AccessibilityService`** |
 | IPC & đầu vào | Mọi `PendingIntent` dùng `FLAG_IMMUTABLE`; `ReminderReceiver`, `InternalRefreshReceiver`, `DailyTickReceiver` đặt `exported="false"`; kiểm tra chặt `lat/lon`, mã màu hex và định dạng API key |
 
 ## Tải file APK
 
-- **Phiên bản mới nhất (`v1.2.0`, Android 12+, 240 KB)**: Tải trực tiếp tại mục **Releases** (`v1.2.0`) hoặc [`releases/lich-am-widget-v1.2.0-release.apk`](releases/lich-am-widget-v1.2.0-release.apk).
-- **SHA-256 (`v1.2.0`)**: `9d06d685bd3b94d966c706e3398774db1840dcca9b811723485aeda9fc8a8eaa`
+- **Phiên bản mới nhất (`v1.2.1`, Android 12+, 259 KB)**: Tải trực tiếp tại mục **Releases** (`v1.2.1`) hoặc [`releases/lich-am-widget-v1.2.1-release.apk`](releases/lich-am-widget-v1.2.1-release.apk).
+- **SHA-256 (`v1.2.1`)**: `e7d649de8336d9af9313237c3ee3c647cf0bb870ce685e61806838daf3e14826`
 
 ## Hướng dẫn tự build từ mã nguồn
 

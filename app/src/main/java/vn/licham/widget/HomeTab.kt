@@ -97,7 +97,7 @@ class HomeTab(
         val today = LocalDate.now()
         val info = Lunar.summarize(today)
         val w = Weather.cached(ui.ctx)
-        val place = w?.city?.takeIf { it.isNotBlank() } ?: Prefs.place(ui.ctx)
+        val place = Prefs.place(ui.ctx)
 
         val topRow = ui.row()
         val left = ui.col().apply {

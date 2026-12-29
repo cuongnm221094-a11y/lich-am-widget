@@ -1,19 +1,23 @@
 package vn.licham.widget
 
-import android.Manifest
 import android.app.AlertDialog
 import android.appwidget.AppWidgetManager
 import android.content.ComponentName
+import android.content.Intent
 import android.graphics.Color
+import android.net.Uri
 import android.os.Handler
 import android.os.Looper
+import android.provider.Settings
 import android.view.View
 import android.widget.AdapterView
+import android.widget.Button
 import android.widget.EditText
 import android.widget.FrameLayout
 import android.widget.LinearLayout
 import android.widget.ScrollView
 import android.widget.SeekBar
+import android.widget.Spinner
 import android.widget.TextView
 
 /**
@@ -25,22 +29,25 @@ import android.widget.TextView
  */
 class WidgetTab(
     private val ui: Ui,
-    private val askPerm: (String, () -> Unit) -> Unit,
+    private val askLocationPerm: (Boolean, () -> Unit, (Boolean) -> Unit) -> Unit,
     private val onThemeChanged: () -> Unit,
     private val onWeatherUpdated: () -> Unit
 ) {
 
     private lateinit var previewFrame: FrameLayout
     private var previewKind = "4x2"
+    private lateinit var citySpin: Spinner
     private lateinit var placeIn: EditText
     private lateinit var latIn: EditText
     private lateinit var lonIn: EditText
+    private lateinit var locateBtn: Button
     private lateinit var bg1In: EditText
     private lateinit var bg2In: EditText
     private lateinit var txtIn: EditText
     private lateinit var accIn: EditText
     private lateinit var statusTv: TextView
     private lateinit var srcBox: LinearLayout
+    private var isLocating = false
 
     fun view(): View {
         val scroll = ScrollView(ui.ctx).apply { isFillViewport = true }
@@ -92,12 +99,12 @@ class WidgetTab(
         val locCard = ui.card(root)
         locCard.addView(ui.tv("📍 Vị trí Thời tiết & AQI", 15f, ui.c.text, bold = true))
         locCard.addView(
-            ui.tv("Chỉ lấy vị trí thô khi bạn nhấn nút (không theo dõi chạy nền).", 12f, ui.c.green),
+            ui.tv("Chỉ lấy vị trí 1 lần khi bạn nhấn nút (không theo dõi chạy nền). Hỗ trợ 63 tỉnh/thành.", 12f, ui.c.green),
             ui.lpMatch(topDp = 3, bottomDp = 8)
         )
 
-        val cityNames = listOf("— Chọn nhanh tỉnh/thành —") + Prefs.VN_CITIES.map { it.name }
-        val citySpin = ui.spinner(cityNames).apply {
+        val cityNames = listOf("— Chọn nhanh 63 tỉnh/thành —") + Prefs.VN_CITIES.map { it.name }
+        citySpin = ui.spinner(cityNames).apply {
             onItemSelectedListener = object : AdapterView.OnItemSelectedListener {
                 override fun onItemSelected(parent: AdapterView<*>?, view: View?, pos: Int, id: Long) {
                     if (pos > 0) {
@@ -123,10 +130,8 @@ class WidgetTab(
 
         statusTv = ui.tv("", 12f, ui.c.sub)
         val locBtnRow = ui.row()
-        locBtnRow.addView(
-            ui.btn("📍 Lấy vị trí hiện tại", ui.c.field, ui.c.accent) { fetchCurrentLocation() },
-            ui.lpWeight(1f, rightDp = 8)
-        )
+        locateBtn = ui.btn("📍 Lấy vị trí hiện tại", ui.c.field, ui.c.accent) { fetchCurrentLocation() }
+        locBtnRow.addView(locateBtn, ui.lpWeight(1f, rightDp = 8))
         locBtnRow.addView(
             ui.btn("🔄 Cập nhật thời tiết", ui.c.indigo, Color.WHITE) { saveAndRefreshWeather() },
             ui.lpWeight(1f)
@@ -343,13 +348,13 @@ class WidgetTab(
 
     private fun refreshWeatherNow(msg: String) {
         if (::statusTv.isInitialized) statusTv.text = msg
-        LockSync.fetchWeatherAndSyncAll(ui.ctx, force = true) {
+        LockSync.fetchWeatherAndSyncAllResult(ui.ctx, force = true) { ok ->
             Handler(Looper.getMainLooper()).post {
                 val w = Weather.cached(ui.ctx)
-                val info = if (w != null) {
+                val info = if (ok && w != null) {
                     if (w.note.isNotBlank()) "⚠️ ${w.note}" else "✅ Đã tải xong từ ${w.sourceTitle}"
                 } else {
-                    "⚠️ Không thể tải thời tiết lúc này"
+                    "⚠️ Không thể tải thời tiết lúc này (kiểm tra kết nối mạng)"
                 }
                 if (::statusTv.isInitialized) statusTv.text = info
                 renderPreview()
@@ -475,30 +480,137 @@ class WidgetTab(
         }
     }
 
-    private fun fetchCurrentLocation() {
-        askPerm(Manifest.permission.ACCESS_COARSE_LOCATION) {
-            statusTv.text = "Đang lấy vị trí hiện tại…"
-            Gps.requestOnce(ui.ctx) { loc ->
-                if (loc == null) {
-                    statusTv.text = "Không lấy được vị trí. Hãy bật Dịch vụ vị trí hoặc chọn tỉnh/thành."
-                    return@requestOnce
+    private fun setLocatingState(active: Boolean) {
+        isLocating = active
+        if (::locateBtn.isInitialized) {
+            locateBtn.isEnabled = !active
+            locateBtn.text = if (active) "⏳ Đang dò vị trí…" else "📍 Lấy vị trí hiện tại"
+        }
+    }
+
+    private fun openAppLocationSettingsDialog() {
+        AlertDialog.Builder(ui.ctx)
+            .setTitle("Cần cấp quyền vị trí")
+            .setMessage(
+                "Ứng dụng chỉ lấy vị trí 1 lần khi bạn nhấn nút (không theo dõi chạy nền). " +
+                    "Hãy vào Cài đặt → Quyền → Vị trí và chọn \"Chỉ cho phép khi dùng ứng dụng\"."
+            )
+            .setPositiveButton("Mở Cài đặt") { _, _ ->
+                try {
+                    val intent = Intent(
+                        Settings.ACTION_APPLICATION_DETAILS_SETTINGS,
+                        Uri.fromParts("package", ui.ctx.packageName, null)
+                    )
+                    ui.ctx.startActivity(intent)
+                } catch (_: Exception) {
+                    ui.toast("Không thể mở Cài đặt ứng dụng")
                 }
-                Thread {
-                    val name = Gps.resolvePlaceName(ui.ctx, loc.latitude, loc.longitude)
-                    Prefs.saveLocation(ui.ctx, name, loc.latitude, loc.longitude)
-                    LockSync.fetchWeatherAndSyncAll(ui.ctx, force = true) {
-                        Handler(Looper.getMainLooper()).post {
-                            placeIn.setText(name)
-                            latIn.setText(Prefs.formatCoord(loc.latitude))
-                            lonIn.setText(Prefs.formatCoord(loc.longitude))
-                            statusTv.text = "✅ Đã cập nhật vị trí: $name"
-                            renderPreview()
-                            onWeatherUpdated()
+            }
+            .setNegativeButton("Đóng", null)
+            .show()
+    }
+
+    private fun openLocationSourceSettingsDialog() {
+        AlertDialog.Builder(ui.ctx)
+            .setTitle("Vị trí (GPS) đang tắt")
+            .setMessage("Dịch vụ vị trí trên điện thoại đang tắt. Hãy bật Vị trí (Location/GPS) rồi nhấn lại.")
+            .setPositiveButton("Bật Vị trí") { _, _ ->
+                try {
+                    ui.ctx.startActivity(Intent(Settings.ACTION_LOCATION_SOURCE_SETTINGS))
+                } catch (_: Exception) {
+                    ui.toast("Không thể mở Cài đặt vị trí")
+                }
+            }
+            .setNegativeButton("Đóng", null)
+            .show()
+    }
+
+    private fun fetchCurrentLocation(triedFineUpgrade: Boolean = false) {
+        if (isLocating) {
+            ui.toast("Đang dò vị trí hiện tại…")
+            return
+        }
+        askLocationPerm(
+            false,
+            {
+                setLocatingState(true)
+                statusTv.text = "⏳ Đang dò vị trí hiện tại (Fused / Mạng / GPS)…"
+                Gps.requestOnce(ui.ctx) { res ->
+                    when (res) {
+                        is Gps.Result.PermissionDenied -> {
+                            setLocatingState(false)
+                            statusTv.text = "⚠️ Ứng dụng chưa có quyền vị trí."
+                            openAppLocationSettingsDialog()
+                        }
+                        is Gps.Result.LocationDisabled -> {
+                            setLocatingState(false)
+                            statusTv.text = "⚠️ Dịch vụ vị trí (GPS) trên máy đang tắt."
+                            openLocationSourceSettingsDialog()
+                        }
+                        is Gps.Result.Unavailable -> {
+                            setLocatingState(false)
+                            if (!triedFineUpgrade && !Gps.hasFinePermission(ui.ctx)) {
+                                statusTv.text = "⚠️ Vị trí gần đúng không phản hồi — đang xin quyền GPS chính xác…"
+                                askLocationPerm(
+                                    true,
+                                    { fetchCurrentLocation(triedFineUpgrade = true) },
+                                    { permDenied ->
+                                        statusTv.text = "⚠️ Không lấy được vị trí qua mạng. Hãy bật Vị trí chính xác hoặc chọn tỉnh/thành."
+                                        if (permDenied) openAppLocationSettingsDialog()
+                                    }
+                                )
+                            } else {
+                                statusTv.text = "⚠️ Chưa bắt được tín hiệu vị trí. Hãy bật Độ chính xác vị trí (GPS/Wi-Fi), thử ra gần cửa sổ hoặc chọn tỉnh/thành."
+                            }
+                        }
+                        is Gps.Result.Success -> {
+                            val lat = res.location.latitude
+                            val lon = res.location.longitude
+                            val latStr = Prefs.formatCoord(lat)
+                            val lonStr = Prefs.formatCoord(lon)
+                            latIn.setText(latStr)
+                            lonIn.setText(lonStr)
+                            statusTv.text = "📍 Đã nhận tọa độ ($latStr, $lonStr), đang xác định địa danh…"
+
+                            Thread {
+                                val name = Gps.resolvePlaceName(ui.ctx, lat, lon)
+                                Prefs.saveLocation(ui.ctx, name, lat, lon)
+                                Handler(Looper.getMainLooper()).post {
+                                    placeIn.setText(name)
+                                    if (::citySpin.isInitialized) citySpin.setSelection(0)
+                                    statusTv.text = "📍 $name — đang tải thời tiết & AQI…"
+                                    renderPreview()
+                                    onWeatherUpdated()
+                                }
+                                LockSync.fetchWeatherAndSyncAllResult(ui.ctx, force = true) { ok ->
+                                    Handler(Looper.getMainLooper()).post {
+                                        setLocatingState(false)
+                                        val w = Weather.cached(ui.ctx)
+                                        statusTv.text = if (ok && w != null) {
+                                            val suffix = if (w.note.isNotBlank()) " • ${w.note}" else " • ${w.sourceTitle}"
+                                            "✅ Đã cập nhật vị trí: $name$suffix"
+                                        } else {
+                                            "✅ Đã lưu vị trí: $name (⚠️ chưa tải được thời tiết — kiểm tra mạng)"
+                                        }
+                                        renderPreview()
+                                        onWeatherUpdated()
+                                    }
+                                }
+                            }.start()
                         }
                     }
-                }.start()
+                }
+            },
+            { permanentlyDenied ->
+                setLocatingState(false)
+                if (permanentlyDenied) {
+                    statusTv.text = "⚠️ Quyền vị trí đang bị chặn trong Cài đặt ứng dụng."
+                    openAppLocationSettingsDialog()
+                } else {
+                    statusTv.text = "⚠️ Bạn chưa cấp quyền vị trí. Nhấn lại để cấp quyền hoặc chọn tỉnh/thành thủ công."
+                }
             }
-        }
+        )
     }
 
     private fun saveAndRefreshWeather() {
@@ -512,6 +624,8 @@ class WidgetTab(
         Prefs.saveLocation(ui.ctx, name, lat, lon)
         latIn.setText(Prefs.formatCoord(lat))
         lonIn.setText(Prefs.formatCoord(lon))
+        renderPreview()
+        onWeatherUpdated()
         refreshWeatherNow("Đang tải thời tiết & AQI từ ${Prefs.weatherSource(ui.ctx).title}…")
     }
 }

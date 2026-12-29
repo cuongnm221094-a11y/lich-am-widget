@@ -110,4 +110,29 @@ class LunarTest {
         assertEquals(50, Weather.pm25ToUsAqi(12.0))
         assertTrue(Weather.pm25ToUsAqi(45.0) in 101..150)
     }
+
+    @Test
+    fun locationAndGeocodingHelpers() {
+        assertEquals(63, Prefs.VN_CITIES.size)
+        assertTrue(Gps.isValidCoord(21.0285, 105.8542))
+        assertFalse(Gps.isValidCoord(0.0, 0.0))
+        assertFalse(Gps.isValidCoord(Double.NaN, 105.8))
+        assertFalse(Gps.isValidCoord(95.0, 105.8))
+
+        assertEquals("Quận 1, TP. Hồ Chí Minh", Gps.formatPlaceParts("Quận 1", "Thành phố Hồ Chí Minh"))
+        assertEquals("Cầu Giấy, Hà Nội", Gps.formatPlaceParts("Cầu Giấy", "Thành phố Hà Nội"))
+        assertEquals("Hà Nội", Gps.formatPlaceParts("Hà Nội", "Thành phố Hà Nội"))
+        assertEquals("Yên Dũng, Bắc Giang", Gps.formatPlaceParts("Yên Dũng", "Tỉnh Bắc Giang"))
+        assertEquals("Đà Nẵng", Gps.formatPlaceParts("2RH3+2M", "Thành phố Đà Nẵng"))
+        assertNull(Gps.formatPlaceParts("Unnamed Road", "12345"))
+
+        // Offline nearest Vietnam province lookup
+        assertEquals("Hà Nội", Gps.nearestVietnamProvince(21.03, 105.85))
+        assertEquals("TP. Hồ Chí Minh", Gps.nearestVietnamProvince(10.78, 106.70))
+        assertEquals("Đà Nẵng", Gps.nearestVietnamProvince(16.06, 108.21))
+        assertEquals("Bắc Giang", Gps.nearestVietnamProvince(21.28, 106.20))
+        assertEquals("Nghệ An", Gps.nearestVietnamProvince(18.68, 105.68))
+        // Ngoài lãnh thổ Việt Nam -> trả null để fallback sang tọa độ
+        assertNull(Gps.nearestVietnamProvince(35.6762, 139.6503))
+    }
 }

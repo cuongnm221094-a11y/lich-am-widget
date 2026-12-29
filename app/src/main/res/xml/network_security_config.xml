@@ -13,5 +13,7 @@
         <domain includeSubdomains="false">wttr.in</domain>
         <domain includeSubdomains="false">api.openweathermap.org</domain>
         <domain includeSubdomains="false">api.weatherapi.com</domain>
+        <domain includeSubdomains="false">api.bigdatacloud.net</domain>
+        <domain includeSubdomains="false">nominatim.openstreetmap.org</domain>
     </domain-config>
 </network-security-config>

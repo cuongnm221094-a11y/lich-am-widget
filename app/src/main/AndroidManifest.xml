@@ -1,11 +1,12 @@
 <?xml version="1.0" encoding="utf-8"?>
 <manifest xmlns:android="http://schemas.android.com/apk/res/android">
 
-    <!-- Chỉ yêu cầu các quyền tối thiểu cần thiết; KHÔNG dùng ACCESS_BACKGROUND_LOCATION -->
+    <!-- Chỉ yêu cầu quyền tối thiểu; KHÔNG dùng ACCESS_BACKGROUND_LOCATION, ACCESS_FINE_LOCATION hay quyền lưu trữ -->
     <uses-permission android:name="android.permission.INTERNET" />
     <uses-permission android:name="android.permission.ACCESS_COARSE_LOCATION" />
     <uses-permission android:name="android.permission.POST_NOTIFICATIONS" />
     <uses-permission android:name="android.permission.RECEIVE_BOOT_COMPLETED" />
+    <uses-permission android:name="android.permission.SET_WALLPAPER" />
 
     <queries>
         <package android:name="com.sec.android.app.clockpackage" />
@@ -50,13 +51,17 @@
             </intent-filter>
         </activity>
 
-        <!-- Receiver nội bộ: không export ra ngoài -->
+        <!-- Các receiver nội bộ: không export ra ngoài -->
         <receiver
             android:name=".ReminderReceiver"
             android:exported="false" />
 
         <receiver
             android:name=".InternalRefreshReceiver"
+            android:exported="false" />
+
+        <receiver
+            android:name=".DailyTickReceiver"
             android:exported="false" />
 
         <receiver
@@ -125,6 +130,21 @@
             <meta-data
                 android:name="android.appwidget.provider"
                 android:resource="@xml/widget_2x1_info" />
+        </receiver>
+
+        <receiver
+            android:name=".WidgetLock"
+            android:exported="true"
+            android:label="@string/widget_lock_label">
+            <intent-filter>
+                <action android:name="android.appwidget.action.APPWIDGET_UPDATE" />
+                <action android:name="android.intent.action.DATE_CHANGED" />
+                <action android:name="android.intent.action.TIME_SET" />
+                <action android:name="android.intent.action.TIMEZONE_CHANGED" />
+            </intent-filter>
+            <meta-data
+                android:name="android.appwidget.provider"
+                android:resource="@xml/widget_lock_info" />
         </receiver>
     </application>
 </manifest>

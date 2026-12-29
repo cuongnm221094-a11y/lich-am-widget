@@ -286,7 +286,7 @@ class WidgetTab(
     }
 
     private fun applyWidgetNow() {
-        Renderer.updateAll(ui.ctx)
+        LockSync.syncAll(ui.ctx, includeWallpaper = true, forceWallpaper = false)
         renderPreview()
     }
 
@@ -332,14 +332,14 @@ class WidgetTab(
                 Thread {
                     val name = Gps.resolvePlaceName(ui.ctx, loc.latitude, loc.longitude)
                     Prefs.saveLocation(ui.ctx, name, loc.latitude, loc.longitude)
-                    Weather.fetch(ui.ctx, force = true)
-                    Renderer.updateAll(ui.ctx)
-                    Handler(Looper.getMainLooper()).post {
-                        placeIn.setText(name)
-                        latIn.setText(Prefs.formatCoord(loc.latitude))
-                        lonIn.setText(Prefs.formatCoord(loc.longitude))
-                        statusTv.text = "✅ Đã cập nhật vị trí: $name"
-                        renderPreview()
+                    LockSync.fetchWeatherAndSyncAll(ui.ctx, force = true) {
+                        Handler(Looper.getMainLooper()).post {
+                            placeIn.setText(name)
+                            latIn.setText(Prefs.formatCoord(loc.latitude))
+                            lonIn.setText(Prefs.formatCoord(loc.longitude))
+                            statusTv.text = "✅ Đã cập nhật vị trí: $name"
+                            renderPreview()
+                        }
                     }
                 }.start()
             }
@@ -359,7 +359,7 @@ class WidgetTab(
         lonIn.setText(Prefs.formatCoord(lon))
         statusTv.text = "Đang tải thời tiết & AQI qua HTTPS…"
 
-        BaseWidget.asyncFetchAndRender(ui.ctx, force = true) {
+        LockSync.fetchWeatherAndSyncAll(ui.ctx, force = true) {
             Handler(Looper.getMainLooper()).post {
                 statusTv.text = "✅ Đã cập nhật thời tiết & AQI cho $name"
                 renderPreview()

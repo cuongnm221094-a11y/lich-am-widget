@@ -137,6 +137,11 @@ class BootReceiver : BroadcastReceiver() {
     override fun onReceive(context: Context, intent: Intent) {
         if (intent.action == Intent.ACTION_BOOT_COMPLETED) {
             Reminders.schedule(context)
+            LockSync.scheduleMidnightTick(context)
+            val pending = goAsync()
+            LockSync.syncAll(context, includeWallpaper = true, forceWallpaper = false) {
+                pending.finish()
+            }
         }
     }
 }

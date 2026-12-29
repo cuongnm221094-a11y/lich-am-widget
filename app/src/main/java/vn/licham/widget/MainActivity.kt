@@ -4,18 +4,21 @@ import android.app.Activity
 import android.content.ClipData
 import android.content.ClipboardManager
 import android.content.Context
+import android.content.Intent
 import android.content.pm.PackageManager
 import android.graphics.Color
+import android.net.Uri
 import android.os.Bundle
 import android.view.Gravity
 import android.view.View
+import android.view.WindowInsets
 import android.widget.FrameLayout
 import android.widget.LinearLayout
 import android.widget.TextView
 
 /**
- * Màn hình chính thuần Android Framework (không cần AppCompat/AndroidX).
- * Chứa 4 tab: Lịch, Đổi ngày, Nhắc lịch, Widget và thanh footer tác giả & donate.
+ * Màn hình chính thuần Android Framework (Android 12+, không cần AppCompat/AndroidX).
+ * Chứa 5 tab: Lịch, Đổi ngày, Nhắc lịch, Widget, Màn hình khóa và thanh footer tác giả & donate.
  */
 class MainActivity : Activity() {
 
@@ -25,21 +28,21 @@ class MainActivity : Activity() {
     private lateinit var tabButtons: List<TextView>
     private lateinit var homeTab: HomeTab
     private lateinit var widgetTab: WidgetTab
+    private lateinit var lockTab: LockTab
 
-    private var pendingPermission: String? = null
     private var pendingCallback: (() -> Unit)? = null
+    private var pendingDeniedCallback: (() -> Unit)? = null
+    private var pendingImageCallback: ((Uri) -> Unit)? = null
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
-        window.statusBarColor = Pal.BG
-        window.navigationBarColor = Pal.CARD
 
         ui = Ui(this)
         val root = ui.col().apply {
             setBackgroundColor(Pal.BG)
             setOnApplyWindowInsetsListener { v, insets ->
-                @Suppress("DEPRECATION")
-                v.setPadding(0, insets.systemWindowInsetTop, 0, insets.systemWindowInsetBottom)
+                val bars = insets.getInsets(WindowInsets.Type.systemBars())
+                v.setPadding(bars.left, bars.top, bars.right, bars.bottom)
                 insets
             }
         }
@@ -62,27 +65,32 @@ class MainActivity : Activity() {
 
         homeTab = HomeTab(ui)
         val convertTab = ConvertTab(ui)
-        val reminderTab = ReminderTab(ui, ::askPermission) { homeTab.refresh() }
-        widgetTab = WidgetTab(ui, ::askPermission)
+        val reminderTab = ReminderTab(ui, { p, ok -> askPermission(p, ok) }) {
+            homeTab.refresh()
+            LockSync.syncAll(this, includeWallpaper = true, forceWallpaper = false)
+        }
+        widgetTab = WidgetTab(ui) { p, ok -> askPermission(p, ok) }
+        lockTab = LockTab(ui, ::askPermission, ::pickImage)
 
         tabViews = listOf(
             homeTab.view(),
             convertTab.view(),
             reminderTab.view(),
-            widgetTab.view()
+            widgetTab.view(),
+            lockTab.view()
         )
         tabViews.forEach { contentHost.addView(it) }
 
-        // Thanh điều hướng 4 tab dưới cùng
+        // Thanh điều hướng 5 tab dưới cùng
         val navBar = ui.row().apply {
             setBackgroundColor(Pal.CARD)
-            setPadding(ui.dp(4), ui.dp(6), ui.dp(4), ui.dp(4))
+            setPadding(ui.dp(3), ui.dp(6), ui.dp(3), ui.dp(4))
         }
-        val labels = listOf("📅\nLịch", "🔄\nĐổi ngày", "🔔\nNhắc lịch", "🎨\nWidget")
+        val labels = listOf("📅\nLịch", "🔄\nĐổi ngày", "🔔\nNhắc lịch", "🎨\nWidget", "🔒\nKhóa")
         tabButtons = labels.mapIndexed { idx, txt ->
-            ui.tv(txt, 11.5f, Pal.SUB, bold = true).apply {
+            ui.tv(txt, 10.5f, Pal.SUB, bold = true).apply {
                 gravity = Gravity.CENTER
-                setPadding(ui.dp(4), ui.dp(6), ui.dp(4), ui.dp(6))
+                setPadding(ui.dp(2), ui.dp(6), ui.dp(2), ui.dp(6))
                 setOnClickListener { selectTab(idx) }
             }.also { navBar.addView(it, ui.lpWeight(1f)) }
         }
@@ -103,7 +111,7 @@ class MainActivity : Activity() {
             }
         }
         footer.addView(
-            ui.tv("Tác giả • Lịch Âm & Widget v1.0.1", 10.5f, Pal.SUB).apply {
+            ui.tv("Tác giả • Lịch Âm & Widget v1.1.0", 10.5f, Pal.SUB).apply {
                 gravity = Gravity.CENTER
             },
             ui.lpMatch()
@@ -119,10 +127,14 @@ class MainActivity : Activity() {
         setContentView(root)
         selectTab(0)
 
-        // Đặt lịch nhắc và tải dữ liệu thời tiết nền nếu đã cũ
+        // Đặt lịch nhắc, lịch cập nhật 00:02 và đồng bộ thời tiết/màn hình khóa
         Reminders.schedule(this)
-        BaseWidget.asyncFetchAndRender(this, force = false) {
-            runOnUiThread { widgetTab.renderPreview() }
+        LockSync.scheduleMidnightTick(this)
+        LockSync.fetchWeatherAndSyncAll(this, force = false) {
+            runOnUiThread {
+                widgetTab.renderPreview()
+                lockTab.refreshPreviews()
+            }
         }
     }
 
@@ -135,19 +147,49 @@ class MainActivity : Activity() {
             b.setTextColor(if (active) Color.WHITE else Pal.SUB)
             b.background = if (active) ui.rect(Pal.INDIGO, 10) else null
         }
-        if (index == 3) {
-            widgetTab.renderPreview()
+        when (index) {
+            3 -> widgetTab.renderPreview()
+            4 -> lockTab.refreshPreviews()
         }
     }
 
-    private fun askPermission(permission: String, onGranted: () -> Unit) {
+    private fun askPermission(permission: String, onGranted: () -> Unit, onDenied: () -> Unit = {}) {
         if (checkSelfPermission(permission) == PackageManager.PERMISSION_GRANTED) {
             onGranted()
             return
         }
-        pendingPermission = permission
         pendingCallback = onGranted
+        pendingDeniedCallback = onDenied
         requestPermissions(arrayOf(permission), REQ_PERM)
+    }
+
+    private fun pickImage(onPicked: (Uri) -> Unit) {
+        pendingImageCallback = onPicked
+        val intent = Intent(Intent.ACTION_OPEN_DOCUMENT).apply {
+            addCategory(Intent.CATEGORY_OPENABLE)
+            type = "image/*"
+        }
+        try {
+            @Suppress("DEPRECATION")
+            startActivityForResult(intent, REQ_PICK_IMAGE)
+        } catch (_: Exception) {
+            pendingImageCallback = null
+            ui.toast("Không tìm thấy trình chọn ảnh trên thiết bị")
+        }
+    }
+
+    @Deprecated("Deprecated in Java")
+    override fun onActivityResult(requestCode: Int, resultCode: Int, data: Intent?) {
+        @Suppress("DEPRECATION")
+        super.onActivityResult(requestCode, resultCode, data)
+        if (requestCode == REQ_PICK_IMAGE) {
+            val cb = pendingImageCallback
+            pendingImageCallback = null
+            val uri = if (resultCode == RESULT_OK) data?.data else null
+            if (uri != null) {
+                cb?.invoke(uri)
+            }
+        }
     }
 
     override fun onRequestPermissionsResult(
@@ -157,12 +199,14 @@ class MainActivity : Activity() {
     ) {
         super.onRequestPermissionsResult(requestCode, permissions, grantResults)
         if (requestCode == REQ_PERM) {
-            val cb = pendingCallback
-            pendingPermission = null
+            val okCb = pendingCallback
+            val denyCb = pendingDeniedCallback
             pendingCallback = null
+            pendingDeniedCallback = null
             if (grantResults.isNotEmpty() && grantResults[0] == PackageManager.PERMISSION_GRANTED) {
-                cb?.invoke()
+                okCb?.invoke()
             } else {
+                denyCb?.invoke()
                 ui.toast("Bạn chưa cấp quyền — ứng dụng vẫn hoạt động bình thường với chế độ thủ công.")
             }
         }
@@ -170,6 +214,7 @@ class MainActivity : Activity() {
 
     companion object {
         private const val REQ_PERM = 1001
+        private const val REQ_PICK_IMAGE = 1002
         private const val DONATE_ACCOUNT = "1017851916"
     }
 }

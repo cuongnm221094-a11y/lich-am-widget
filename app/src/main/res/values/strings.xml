@@ -2,8 +2,10 @@
 <resources>
     <string name="app_name">Lịch Âm</string>
     <string name="widget_desc">Lịch Âm Việt Nam, Thời tiết &amp; AQI</string>
+    <string name="widget_lock_desc">Widget gọn cho Màn hình khóa (Lịch Âm, Thời tiết &amp; AQI)</string>
     <string name="widget_2x1_label">Lịch Âm 2x1</string>
     <string name="widget_4x1_label">Lịch Âm 4x1</string>
     <string name="widget_4x2_label">Lịch Âm 4x2</string>
     <string name="widget_4x3_label">Lịch Âm 4x3</string>
+    <string name="widget_lock_label">Lịch Âm Màn hình khóa</string>
 </resources>

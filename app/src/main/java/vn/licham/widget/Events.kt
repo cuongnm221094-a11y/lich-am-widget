@@ -99,7 +99,7 @@ object Events {
         saveCustom(ctx, next)
     }
 
-    fun noticesForDate(ctx: Context, date: LocalDate): List<String> {
+    fun noticesForDate(ctx: Context, date: LocalDate, includeCustom: Boolean = true): List<String> {
         val lunar = Lunar.solarToLunar(date)
         val out = mutableListOf<String>()
 
@@ -119,15 +119,17 @@ object Events {
             out.add("🌕 Rằm tháng ${lunar.month}${if (lunar.isLeap) " nhuận" else ""} Âm lịch")
         }
 
-        for (ev in loadCustom(ctx)) {
-            val match = if (ev.isLunar) {
-                !lunar.isLeap && ev.day == lunar.day && ev.month == lunar.month
-            } else {
-                ev.day == date.dayOfMonth && ev.month == date.monthValue
-            }
-            if (match) {
-                val tag = if (ev.isLunar) "ÂL" else "DL"
-                out.add("🕯️ ${ev.title} (${ev.day}/${ev.month} $tag)")
+        if (includeCustom) {
+            for (ev in loadCustom(ctx)) {
+                val match = if (ev.isLunar) {
+                    !lunar.isLeap && ev.day == lunar.day && ev.month == lunar.month
+                } else {
+                    ev.day == date.dayOfMonth && ev.month == date.monthValue
+                }
+                if (match) {
+                    val tag = if (ev.isLunar) "ÂL" else "DL"
+                    out.add("🕯️ ${ev.title} (${ev.day}/${ev.month} $tag)")
+                }
             }
         }
 

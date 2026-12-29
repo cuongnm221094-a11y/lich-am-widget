@@ -6,16 +6,12 @@ import android.content.Context
 import android.content.pm.PackageManager
 import android.location.Geocoder
 import android.location.Location
-import android.location.LocationListener
 import android.location.LocationManager
-import android.os.Build
-import android.os.Bundle
-import android.os.Looper
 import java.util.Locale
 
 /**
  * Lấy vị trí thô (ACCESS_COARSE_LOCATION) CHỈ khi người dùng mở ứng dụng và cho phép.
- * Không sử dụng quyền vị trí chạy nền (ACCESS_BACKGROUND_LOCATION).
+ * Dùng API Android 12+ (getCurrentLocation), KHÔNG dùng quyền vị trí chạy nền.
  */
 object Gps {
 
@@ -58,8 +54,8 @@ object Gps {
         }
 
         val provider = when {
+            lm.isProviderEnabled(LocationManager.FUSED_PROVIDER) -> LocationManager.FUSED_PROVIDER
             lm.isProviderEnabled(LocationManager.NETWORK_PROVIDER) -> LocationManager.NETWORK_PROVIDER
-            Build.VERSION.SDK_INT >= 31 && lm.isProviderEnabled(LocationManager.FUSED_PROVIDER) -> LocationManager.FUSED_PROVIDER
             else -> null
         }
 
@@ -68,30 +64,10 @@ object Gps {
             return
         }
 
-        if (Build.VERSION.SDK_INT >= 30) {
-            try {
-                lm.getCurrentLocation(provider, null, ctx.mainExecutor) { loc ->
-                    onResult(loc ?: lastKnown(ctx))
-                }
-                return
-            } catch (_: Exception) {
-                // fallback
-            }
-        }
-
         try {
-            @Suppress("DEPRECATION")
-            lm.requestSingleUpdate(
-                provider,
-                object : LocationListener {
-                    override fun onLocationChanged(location: Location) = onResult(location)
-                    @Deprecated("Deprecated in Java")
-                    override fun onStatusChanged(provider: String?, status: Int, extras: Bundle?) {}
-                    override fun onProviderEnabled(provider: String) {}
-                    override fun onProviderDisabled(provider: String) {}
-                },
-                Looper.getMainLooper()
-            )
+            lm.getCurrentLocation(provider, null, ctx.mainExecutor) { loc ->
+                onResult(loc ?: lastKnown(ctx))
+            }
         } catch (_: Exception) {
             onResult(lastKnown(ctx))
         }

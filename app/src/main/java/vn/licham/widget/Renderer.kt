@@ -23,7 +23,8 @@ import java.time.LocalDate
 import kotlin.math.roundToInt
 
 /**
- * Dựng RemoteViews cho cả 4 kích thước Widget (2x1, 4x1, 4x2, 4x3) từ SharedPreferences.
+ * Dựng RemoteViews cho 4 Widget màn hình chính (2x1, 4x1, 4x2, 4x3)
+ * và Widget gọn chuyên cho Màn hình khóa (WidgetLock).
  */
 object Renderer {
 
@@ -45,12 +46,32 @@ object Renderer {
 
     data class Target(val cls: Class<*>, val layoutRes: Int, val kind: String)
 
+    data class ForecastDay(
+        val label: String,
+        val icon: String,
+        val tempRange: String,
+        val rainPct: String
+    )
+
+    data class WeatherSnapshot(
+        val place: String,
+        val tempText: String,
+        val extraText: String,
+        val aqiShort: String,
+        val aqiFull: String,
+        val forecast: List<ForecastDay>
+    )
+
     val TARGETS = listOf(
         Target(Widget2x1::class.java, R.layout.widget_2x1, "2x1"),
         Target(Widget4x1::class.java, R.layout.widget_4x1, "4x1"),
         Target(Widget4x2::class.java, R.layout.widget_4x2, "4x2"),
         Target(Widget4x3::class.java, R.layout.widget_4x3, "4x3")
     )
+
+    val LOCK_TARGET = Target(WidgetLock::class.java, R.layout.widget_lock, "lock")
+
+    val ALL_TARGETS = TARGETS + LOCK_TARGET
 
     fun parseColorSafe(raw: String?, fallback: Int): Int = try {
         Color.parseColor(Prefs.sanitizeHexColor(raw, "#0F172A"))
@@ -74,7 +95,7 @@ object Renderer {
         showAqi = prefs.getBoolean("show_aqi", true)
     )
 
-    private fun withAlpha(color: Int, pct: Int): Int {
+    fun withAlpha(color: Int, pct: Int): Int {
         val a = (pct.coerceIn(0, 100) * 255) / 100
         return Color.argb(a, Color.red(color), Color.green(color), Color.blue(color))
     }
@@ -105,9 +126,77 @@ object Renderer {
 
     private fun bgDimensions(kind: String): Pair<Int, Int> = when (kind) {
         "2x1" -> 320 to 150
-        "4x1" -> 640 to 150
+        "4x1", "lock" -> 640 to 150
         "4x2" -> 640 to 320
         else -> 640 to 480
+    }
+
+    fun readWeatherSnapshot(ctx: Context, today: LocalDate = LocalDate.now()): WeatherSnapshot {
+        val prefs = Prefs.get(ctx)
+        val place = Prefs.place(ctx)
+        val wjson = prefs.getString("wjson", null)
+        val ajson = prefs.getString("ajson", null)
+
+        var tempTxt = "☀️ --°"
+        var extraTxt = "Chạm để cập nhật thời tiết"
+        val forecastList = mutableListOf<ForecastDay>()
+
+        if (wjson != null) {
+            try {
+                val wObj = JSONObject(wjson)
+                val cur = wObj.getJSONObject("current")
+                val code = cur.optInt("weather_code", 0)
+                val temp = cur.optDouble("temperature_2m", Double.NaN)
+                val hum = cur.optInt("relative_humidity_2m", -1)
+                val wind = cur.optDouble("wind_speed_10m", Double.NaN)
+                tempTxt = if (!temp.isNaN()) "${Weather.icon(code)} ${temp.roundToInt()}°" else "☀️ --°"
+                val parts = mutableListOf(Weather.desc(code))
+                if (hum >= 0) parts.add("Ẩm $hum%")
+                if (!wind.isNaN()) parts.add("Gió ${wind.roundToInt()} km/h")
+                extraTxt = parts.joinToString(" • ")
+
+                val daily = wObj.optJSONObject("daily")
+                val codes = daily?.optJSONArray("weather_code")
+                val maxArr = daily?.optJSONArray("temperature_2m_max")
+                val minArr = daily?.optJSONArray("temperature_2m_min")
+                val popArr = daily?.optJSONArray("precipitation_probability_max")
+                if (codes != null && maxArr != null && minArr != null) {
+                    for (i in 0..2) {
+                        if (i >= codes.length()) break
+                        val d = today.plusDays(i.toLong())
+                        val label = when (i) {
+                            0 -> "H.NAY"
+                            1 -> "NGÀY MAI"
+                            else -> Lunar.dayOfWeekShort(d) + " ${d.dayOfMonth}/${d.monthValue}"
+                        }
+                        val fcCode = codes.optInt(i, 0)
+                        val tMax = maxArr.optDouble(i, Double.NaN)
+                        val tMin = minArr.optDouble(i, Double.NaN)
+                        val pop = popArr?.optInt(i, -1) ?: -1
+                        val tStr = if (!tMin.isNaN() && !tMax.isNaN()) "${tMin.roundToInt()}°/${tMax.roundToInt()}°" else "--°/--°"
+                        forecastList.add(
+                            ForecastDay(
+                                label = label,
+                                icon = Weather.icon(fcCode),
+                                tempRange = tStr,
+                                rainPct = if (pop >= 0) "💧 $pop%" else ""
+                            )
+                        )
+                    }
+                }
+            } catch (_: Exception) {
+                extraTxt = "Lỗi dữ liệu thời tiết"
+            }
+        }
+
+        return WeatherSnapshot(
+            place = place,
+            tempText = tempTxt,
+            extraText = extraTxt,
+            aqiShort = formatShortAqi(ajson),
+            aqiFull = formatFullAqi(ajson),
+            forecast = forecastList
+        )
     }
 
     fun build(ctx: Context, layoutRes: Int, kind: String): RemoteViews {
@@ -117,11 +206,45 @@ object Renderer {
         val scale = style.scalePct / 100f
         val rv = RemoteViews(ctx.packageName, layoutRes)
 
+        val today = LocalDate.now()
+        val info = Lunar.summarize(today)
+        val snap = readWeatherSnapshot(ctx, today)
+
         // 1. Nền động bo góc & gradient
         val (bw, bh) = bgDimensions(kind)
         rv.setImageViewBitmap(R.id.w_bg, makeBackground(bw, bh, style, density))
 
-        // 2. Hiệu ứng thời tiết động trên ViewFlipper
+        // Riêng WidgetLock chuyên gọn cho màn hình khóa (không lặp đồng hồ hệ thống)
+        if (kind == "lock") {
+            val reqBase = kind.hashCode() and 0x0FFF
+            rv.setOnClickPendingIntent(R.id.w_root, Links.pending(ctx, "app", reqBase + 1))
+            rv.setOnClickPendingIntent(R.id.clock_area, Links.pending(ctx, "app", reqBase + 2))
+            rv.setOnClickPendingIntent(R.id.weather_area, Links.pending(ctx, "weather", reqBase + 3))
+
+            val hidePersonal = prefs.getBoolean("lock_hide_events", false)
+            val notices = Events.noticesForDate(ctx, today, includeCustom = !hidePersonal)
+            val term = info.solarTerm?.let { " • $it" } ?: ""
+
+            rv.setTextViewText(R.id.w_lunar, "🌙 ${info.lunar.shortText()} ÂL • ${info.canChiYear}$term")
+            rv.setTextColor(R.id.w_lunar, style.accent)
+            rv.setTextViewText(
+                R.id.w_solar,
+                "${Lunar.dayOfWeekVi(today)}, ${today.dayOfMonth}/${today.monthValue}/${today.year} • ${info.canChiDay}"
+            )
+            rv.setTextColor(R.id.w_solar, withAlpha(style.text, 92))
+            val subLine = if (notices.isNotEmpty()) notices.first() else "📍 ${snap.place} • ${snap.extraText}"
+            rv.setTextViewText(R.id.w_extra, subLine)
+            rv.setTextColor(R.id.w_extra, withAlpha(style.text, 78))
+
+            rv.setTextViewText(R.id.w_temp, snap.tempText)
+            rv.setTextColor(R.id.w_temp, style.text)
+            rv.setTextViewText(R.id.w_aqi, snap.aqiShort)
+            rv.setTextColor(R.id.w_aqi, withAlpha(style.text, 82))
+            rv.setViewVisibility(R.id.w_aqi, if (style.showAqi) View.VISIBLE else View.GONE)
+            return rv
+        }
+
+        // 2. Hiệu ứng thời tiết động trên ViewFlipper (cho 4 widget màn hình chính)
         val fxKind = Fx.resolveKind(prefs)
         val fxAlpha = prefs.getInt("fx_alpha", 55)
         rv.setViewVisibility(R.id.fx_rain, View.GONE)
@@ -168,8 +291,6 @@ object Renderer {
         }
         rv.setTextViewTextSize(R.id.w_clock, TypedValue.COMPLEX_UNIT_SP, baseClockSp * scale)
 
-        val today = LocalDate.now()
-        val info = Lunar.summarize(today)
         val solarText = if (kind == "2x1") {
             "${Lunar.dayOfWeekShort(today)}, ${today.dayOfMonth}/${today.monthValue}"
         } else {
@@ -188,48 +309,23 @@ object Renderer {
         rv.setViewVisibility(R.id.w_lunar, if (style.showLunar) View.VISIBLE else View.GONE)
 
         // 5. Pin & Thời tiết hiện tại
-        val place = Prefs.place(ctx)
-        val wjson = prefs.getString("wjson", null)
-        val ajson = prefs.getString("ajson", null)
-
-        var tempTxt = "☀️ --°"
-        var extraTxt = "Chạm để cập nhật thời tiết"
-        var wObj: JSONObject? = null
-        if (wjson != null) {
-            try {
-                wObj = JSONObject(wjson)
-                val cur = wObj.getJSONObject("current")
-                val code = cur.optInt("weather_code", 0)
-                val temp = cur.optDouble("temperature_2m", Double.NaN)
-                val hum = cur.optInt("relative_humidity_2m", -1)
-                val wind = cur.optDouble("wind_speed_10m", Double.NaN)
-                tempTxt = if (!temp.isNaN()) "${Weather.icon(code)} ${temp.roundToInt()}°" else "☀️ --°"
-                val parts = mutableListOf(Weather.desc(code))
-                if (hum >= 0) parts.add("Ẩm $hum%")
-                if (!wind.isNaN()) parts.add("Gió ${wind.roundToInt()} km/h")
-                extraTxt = parts.joinToString(" • ")
-            } catch (_: Exception) {
-                extraTxt = "Lỗi dữ liệu thời tiết"
-            }
-        }
-
-        rv.setTextViewText(R.id.w_temp, tempTxt)
+        rv.setTextViewText(R.id.w_temp, snap.tempText)
         rv.setTextColor(R.id.w_temp, style.text)
         if (kind != "2x1") {
-            rv.setTextViewText(R.id.w_place, "📍 $place")
+            rv.setTextViewText(R.id.w_place, "📍 ${snap.place}")
             rv.setTextColor(R.id.w_place, withAlpha(style.text, 85))
         }
 
         // 6. Các thành phần riêng của 4x1
         if (kind == "4x1") {
-            rv.setTextViewText(R.id.w_aqi, formatShortAqi(ajson))
+            rv.setTextViewText(R.id.w_aqi, snap.aqiShort)
             rv.setTextColor(R.id.w_aqi, withAlpha(style.text, 80))
             rv.setViewVisibility(R.id.w_aqi, if (style.showAqi) View.VISIBLE else View.GONE)
         }
 
         // 7. Các thành phần của 4x2 và 4x3
         if (kind == "4x2" || kind == "4x3") {
-            rv.setTextViewText(R.id.w_extra, extraTxt)
+            rv.setTextViewText(R.id.w_extra, snap.extraText)
             rv.setTextColor(R.id.w_extra, withAlpha(style.text, 75))
             rv.setViewVisibility(R.id.w_batt, if (style.showBatt) View.VISIBLE else View.GONE)
             if (style.showBatt) {
@@ -243,11 +339,11 @@ object Renderer {
         if (kind == "4x3") {
             rv.setViewVisibility(R.id.forecast_area, if (style.showForecast) View.VISIBLE else View.GONE)
             if (style.showForecast) {
-                populateForecast(rv, today, wObj, style)
+                populateForecast(rv, snap.forecast, style)
             }
             rv.setViewVisibility(R.id.aqi_area, if (style.showAqi) View.VISIBLE else View.GONE)
             if (style.showAqi) {
-                rv.setTextViewText(R.id.w_aqi, formatFullAqi(ajson))
+                rv.setTextViewText(R.id.w_aqi, snap.aqiFull)
                 rv.setTextColor(R.id.w_aqi, withAlpha(style.text, 88))
             }
         }
@@ -294,33 +390,21 @@ object Renderer {
         }
     }
 
-    private fun populateForecast(rv: RemoteViews, today: LocalDate, wObj: JSONObject?, style: Style) {
-        val daily = wObj?.optJSONObject("daily")
-        val codes = daily?.optJSONArray("weather_code")
-        val maxArr = daily?.optJSONArray("temperature_2m_max")
-        val minArr = daily?.optJSONArray("temperature_2m_min")
-        val popArr = daily?.optJSONArray("precipitation_probability_max")
-
+    private fun populateForecast(rv: RemoteViews, forecast: List<ForecastDay>, style: Style) {
         for (i in 0..2) {
-            val d = today.plusDays(i.toLong())
-            val label = when (i) {
+            val item = forecast.getOrNull(i)
+            val label = item?.label ?: when (i) {
                 0 -> "H.NAY"
                 1 -> "NGÀY MAI"
-                else -> Lunar.dayOfWeekShort(d) + " ${d.dayOfMonth}/${d.monthValue}"
+                else -> "NGÀY KIA"
             }
             rv.setTextViewText(FC_L_IDS[i], label)
             rv.setTextColor(FC_L_IDS[i], withAlpha(style.text, 72))
-
-            if (codes != null && maxArr != null && minArr != null && i < codes.length()) {
-                val code = codes.optInt(i, 0)
-                val tMax = maxArr.optDouble(i, Double.NaN)
-                val tMin = minArr.optDouble(i, Double.NaN)
-                val pop = popArr?.optInt(i, -1) ?: -1
-                rv.setTextViewText(FC_I_IDS[i], Weather.icon(code))
-                val tStr = if (!tMin.isNaN() && !tMax.isNaN()) "${tMin.roundToInt()}°/${tMax.roundToInt()}°" else "--°/--°"
-                rv.setTextViewText(FC_T_IDS[i], tStr)
+            if (item != null) {
+                rv.setTextViewText(FC_I_IDS[i], item.icon)
+                rv.setTextViewText(FC_T_IDS[i], item.tempRange)
                 rv.setTextColor(FC_T_IDS[i], style.text)
-                rv.setTextViewText(FC_P_IDS[i], if (pop >= 0) "💧 $pop%" else "")
+                rv.setTextViewText(FC_P_IDS[i], item.rainPct)
             }
         }
     }
@@ -359,7 +443,7 @@ object Renderer {
 
     fun updateAll(ctx: Context) {
         val mgr = AppWidgetManager.getInstance(ctx)
-        for (t in TARGETS) {
+        for (t in ALL_TARGETS) {
             val ids = mgr.getAppWidgetIds(ComponentName(ctx, t.cls))
             if (ids.isNotEmpty()) {
                 val rv = build(ctx, t.layoutRes, t.kind)

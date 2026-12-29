@@ -9,5 +9,9 @@
     <domain-config cleartextTrafficPermitted="false">
         <domain includeSubdomains="false">api.open-meteo.com</domain>
         <domain includeSubdomains="false">air-quality-api.open-meteo.com</domain>
+        <domain includeSubdomains="false">api.met.no</domain>
+        <domain includeSubdomains="false">wttr.in</domain>
+        <domain includeSubdomains="false">api.openweathermap.org</domain>
+        <domain includeSubdomains="false">api.weatherapi.com</domain>
     </domain-config>
 </network-security-config>

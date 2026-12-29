@@ -12,6 +12,7 @@ import android.os.Looper
 import android.provider.Settings
 import android.view.Gravity
 import android.view.View
+import android.widget.CheckBox
 import android.widget.FrameLayout
 import android.widget.ImageView
 import android.widget.LinearLayout
@@ -20,7 +21,8 @@ import android.widget.SeekBar
 import android.widget.TextView
 
 /**
- * Tab 5: Cấu hình Widget ngoài màn hình khóa (hỗ trợ đủ cả 3 phương án cho Android 12+):
+ * Tab 5: Cấu hình Widget ngoài màn hình khóa (hỗ trợ đủ cả 3 phương án cho Android 12+,
+ * tương thích cả chế độ giao diện Sáng & Tối):
  * 1) Widget gốc chuẩn home_screen|keyguard (Android 16+/17 & Samsung Good Lock LockStar)
  * 2) Thẻ Widget ngoài màn hình khóa qua Thông báo tùy biến im lặng (mọi máy Android 12+)
  * 3) Vẽ trực tiếp Lịch Âm + Thời tiết + AQI lên Hình nền khóa FLAG_LOCK (mọi máy Android 12+)
@@ -45,7 +47,7 @@ class LockTab(
 
         // Quyền riêng tư chung cho cả 3 phương án màn hình khóa
         val privCard = ui.card(root)
-        privCard.addView(ui.tv("🛡️ Bảo mật & Riêng tư màn hình khóa", 15f, Pal.TEXT, bold = true))
+        privCard.addView(ui.tv("🛡️ Bảo mật & Riêng tư màn hình khóa", 15f, ui.c.text, bold = true))
         privCard.addView(
             ui.check(
                 "Ẩn tên ngày giỗ / sự kiện cá nhân ngoài màn hình khóa (chỉ hiện lễ lớn, Mùng 1, Rằm)",
@@ -62,7 +64,7 @@ class LockTab(
         // PHƯƠNG ÁN 1: Widget màn hình khóa gốc (keyguard)
         // ============================================================
         val c1 = ui.card(root)
-        c1.addView(ui.tv("1️⃣ Widget màn hình khóa gốc (Keyguard)", 15.5f, Pal.TEXT, bold = true))
+        c1.addView(ui.tv("1️⃣ Widget màn hình khóa gốc (Keyguard)", 15f, ui.c.text, bold = true))
 
         val isSamsung = Build.MANUFACTURER.equals("samsung", ignoreCase = true)
         val guideText = when {
@@ -73,13 +75,13 @@ class LockTab(
             else ->
                 "Máy bạn chạy Android ${Build.VERSION.RELEASE}: tất cả 5 Widget đã bật chuẩn keyguard (sẵn sàng cho Android 16+ / ROM hỗ trợ). Với máy chưa có widget gốc ngoài màn hình khóa, hãy bật Phương án 2 hoặc 3 bên dưới."
         }
-        c1.addView(ui.tv(guideText, 12.5f, Pal.SUB), ui.lpMatch(topDp = 4, bottomDp = 10))
+        c1.addView(ui.tv(guideText, 12.5f, ui.c.sub), ui.lpMatch(topDp = 4, bottomDp = 10))
 
         lockWidgetPreview = FrameLayout(ui.ctx)
         c1.addView(lockWidgetPreview, ui.lpMatch(bottomDp = 10))
 
         c1.addView(
-            ui.btn("📌 Ghim Widget gọn \"Lịch Âm Màn hình khóa\"", Pal.FIELD, Pal.ACCENT) {
+            ui.btn("📌 Ghim Widget gọn \"Lịch Âm Màn hình khóa\"", ui.c.field, ui.c.accent) {
                 pinLockWidget()
             },
             ui.lpMatch()
@@ -89,17 +91,17 @@ class LockTab(
         // PHƯƠNG ÁN 2: Thẻ Widget ngoài màn hình khóa (Thông báo im lặng)
         // ============================================================
         val c2 = ui.card(root)
-        c2.addView(ui.tv("2️⃣ Thẻ Lịch Âm ngoài màn hình khóa (Mọi máy)", 15.5f, Pal.TEXT, bold = true))
+        c2.addView(ui.tv("2️⃣ Thẻ Lịch Âm ngoài màn hình khóa (Mọi máy)", 15f, ui.c.text, bold = true))
         c2.addView(
             ui.tv(
                 "Hiển thị thẻ widget Lịch Âm, Can Chi, Thời tiết & AQI ngay trên màn hình khóa (im lặng, không chuông/rung, có nút Cập nhật nhanh).",
                 12.5f,
-                Pal.SUB
+                ui.c.sub
             ),
             ui.lpMatch(topDp = 4, bottomDp = 6)
         )
 
-        lateinit var notifChk: android.widget.CheckBox
+        lateinit var notifChk: CheckBox
         notifChk = ui.check("Bật thẻ Lịch Âm ngoài màn hình khóa", LockNotification.isEnabled(ui.ctx)) { on ->
             if (on && Build.VERSION.SDK_INT >= 33) {
                 askPerm(
@@ -125,7 +127,7 @@ class LockTab(
 
         val nBtnRow = ui.row()
         nBtnRow.addView(
-            ui.btn("🔄 Cập nhật thẻ ngay", Pal.INDIGO, Color.WHITE) {
+            ui.btn("🔄 Cập nhật thẻ ngay", ui.c.indigo, Color.WHITE) {
                 if (!LockNotification.isEnabled(ui.ctx)) {
                     ui.toast("Hãy bật công tắc thẻ màn hình khóa ở trên trước")
                 } else {
@@ -139,7 +141,7 @@ class LockTab(
             ui.lpWeight(1f, rightDp = 8)
         )
         nBtnRow.addView(
-            ui.btn("⚙️ Cài đặt kênh", Pal.FIELD, Pal.TEXT) {
+            ui.btn("⚙️ Cài đặt kênh", ui.c.field, ui.c.text) {
                 openLockChannelSettings()
             },
             ui.lpWeight(0.85f)
@@ -150,19 +152,18 @@ class LockTab(
         // PHƯƠNG ÁN 3: Vẽ trực tiếp lên Hình nền màn hình khóa (FLAG_LOCK)
         // ============================================================
         val c3 = ui.card(root)
-        c3.addView(ui.tv("3️⃣ Widget trực tiếp trên Hình nền khóa (Mọi máy)", 15.5f, Pal.TEXT, bold = true))
+        c3.addView(ui.tv("3️⃣ Widget trực tiếp trên Hình nền khóa (Mọi máy)", 15f, ui.c.text, bold = true))
         c3.addView(
             ui.tv(
                 "Vẽ khung Lịch Âm, Dự báo 3 ngày & AQI sắc nét ngay lên nền màn hình khóa (không nằm trong thanh thông báo, không bị vuốt xóa, gần như không tốn pin).",
                 12.5f,
-                Pal.SUB
+                ui.c.sub
             ),
             ui.lpMatch(topDp = 4, bottomDp = 10)
         )
 
-        // Xem trước màn hình khóa tỷ lệ điện thoại
         val previewBox = FrameLayout(ui.ctx).apply {
-            background = ui.rect(Color.BLACK, 18, Pal.BORDER, 2)
+            background = ui.rect(Color.BLACK, 18, ui.c.border, 2)
             setPadding(ui.dp(4), ui.dp(4), ui.dp(4), ui.dp(4))
         }
         wpPreviewImg = ImageView(ui.ctx).apply {
@@ -184,8 +185,7 @@ class LockTab(
             }
         )
 
-        // Chọn nhanh 5 nền màu có sẵn
-        c3.addView(ui.tv("Chọn nền màu sẵn hoặc ảnh từ máy:", 12.5f, Pal.SUB), ui.lpMatch(bottomDp = 6))
+        c3.addView(ui.tv("Chọn nền màu sẵn hoặc ảnh từ máy:", 12.5f, ui.c.sub), ui.lpMatch(bottomDp = 6))
         val bgRow = ui.row()
         LockWallpaper.BG_PRESETS.forEachIndexed { idx, preset ->
             val b = ui.btn(preset.name, preset.bottom, Color.WHITE) {
@@ -202,7 +202,7 @@ class LockTab(
 
         val photoRow = ui.row()
         photoRow.addView(
-            ui.btn("🖼️ Chọn ảnh nền từ máy", Pal.FIELD, Pal.ACCENT) {
+            ui.btn("🖼️ Chọn ảnh nền từ máy", ui.c.field, ui.c.accent) {
                 pickImage { uri ->
                     wpStatusTv.text = "Đang xử lý ảnh nền…"
                     Thread {
@@ -222,7 +222,7 @@ class LockTab(
             ui.lpWeight(1.2f, rightDp = 8)
         )
         photoRow.addView(
-            ui.btn("🎨 Dùng nền màu", Pal.FIELD, Pal.TEXT) {
+            ui.btn("🎨 Dùng nền màu", ui.c.field, ui.c.text) {
                 LockWallpaper.clearCustomPhoto(ui.ctx)
                 updatePhotoInfo()
                 renderWallpaperPreview()
@@ -232,10 +232,9 @@ class LockTab(
         )
         c3.addView(photoRow, ui.lpMatch(bottomDp = 4))
 
-        photoInfoTv = ui.tv("", 11.5f, Pal.SUB)
+        photoInfoTv = ui.tv("", 11.5f, ui.c.sub)
         c3.addView(photoInfoTv, ui.lpMatch(bottomDp = 6))
 
-        // Thanh trượt chỉnh vị trí & độ đậm
         addWpSlider(c3, "Vị trí khung trên màn hình khóa", "lock_wp_y", 25, 82, prefs.getInt("lock_wp_y", 62), "%")
         addWpSlider(c3, "Độ đậm nền khung kính", "lock_wp_alpha", 25, 95, prefs.getInt("lock_wp_alpha", 74), "%")
 
@@ -259,9 +258,9 @@ class LockTab(
             }
         )
 
-        wpStatusTv = ui.tv("", 12f, Pal.SUB)
+        wpStatusTv = ui.tv("", 12f, ui.c.sub)
         c3.addView(
-            ui.btn("✨ Áp dụng lên màn hình khóa ngay", Pal.GREEN, Color.parseColor("#064E3B")) {
+            ui.btn("✨ Áp dụng lên màn hình khóa ngay", ui.c.green, Color.WHITE) {
                 wpStatusTv.text = "Đang vẽ và đặt hình nền màn hình khóa…"
                 LockSync.syncAll(ui.ctx, includeWallpaper = true, forceWallpaper = true) { ok ->
                     Handler(Looper.getMainLooper()).post {
@@ -292,7 +291,7 @@ class LockTab(
         current: Int,
         unit: String
     ) {
-        val label = ui.tv("$title: $current$unit", 12.5f, Pal.SUB)
+        val label = ui.tv("$title: $current$unit", 12.5f, ui.c.sub)
         val sb = SeekBar(ui.ctx).apply {
             this.max = max - min
             progress = (current - min).coerceIn(0, max - min)
@@ -323,11 +322,7 @@ class LockTab(
     }
 
     fun refreshPreviews() {
-        renderLockWidgetPreview()
-        renderWallpaperPreview()
-    }
-
-    private fun renderLockWidgetPreview() {
+        if (!::lockWidgetPreview.isInitialized) return
         val rv = Renderer.build(ui.ctx, Renderer.LOCK_TARGET.layoutRes, Renderer.LOCK_TARGET.kind)
         val v = rv.apply(ui.ctx, lockWidgetPreview)
         lockWidgetPreview.removeAllViews()
@@ -335,9 +330,11 @@ class LockTab(
             v,
             FrameLayout.LayoutParams(FrameLayout.LayoutParams.MATCH_PARENT, ui.dp(92))
         )
+        renderWallpaperPreview()
     }
 
     private fun renderWallpaperPreview() {
+        if (!::wpPreviewImg.isInitialized) return
         wpPreviewImg.setImageBitmap(LockWallpaper.renderBitmap(ui.ctx, 360, 760, drawMockClock = true))
     }
 

@@ -108,8 +108,7 @@ object LockWallpaper {
         return listOf(
             today.toString(),
             Prefs.place(ctx),
-            (p.getString("wjson", "") ?: "").hashCode(),
-            (p.getString("ajson", "") ?: "").hashCode(),
+            (p.getString("wdata_v2", "") ?: "").hashCode(),
             p.getInt("lock_wp_bg", 0),
             p.getInt("lock_wp_y", 62),
             p.getInt("lock_wp_alpha", 74),

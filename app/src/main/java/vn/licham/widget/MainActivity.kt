@@ -12,13 +12,15 @@ import android.os.Bundle
 import android.view.Gravity
 import android.view.View
 import android.view.WindowInsets
+import android.view.WindowInsetsController
 import android.widget.FrameLayout
 import android.widget.LinearLayout
 import android.widget.TextView
 
 /**
- * Màn hình chính thuần Android Framework (Android 12+, không cần AppCompat/AndroidX).
- * Chứa 5 tab: Lịch, Đổi ngày, Nhắc lịch, Widget, Màn hình khóa và thanh footer tác giả & donate.
+ * Màn hình chính thuần Android Framework (Android 12+, 0 thư viện ngoài).
+ * Gồm 5 tab: Lịch, Đổi ngày, Phong thủy & Nhắc lịch, Cài đặt & Widget, Màn hình khóa
+ * cùng thanh footer tác giả & donate Vietcombank.
  */
 class MainActivity : Activity() {
 
@@ -30,16 +32,18 @@ class MainActivity : Activity() {
     private lateinit var widgetTab: WidgetTab
     private lateinit var lockTab: LockTab
 
+    private var currentTab = 0
     private var pendingCallback: (() -> Unit)? = null
     private var pendingDeniedCallback: (() -> Unit)? = null
     private var pendingImageCallback: ((Uri) -> Unit)? = null
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
+        currentTab = savedInstanceState?.getInt(STATE_TAB, 0)?.coerceIn(0, 4) ?: 0
 
         ui = Ui(this)
         val root = ui.col().apply {
-            setBackgroundColor(Pal.BG)
+            setBackgroundColor(ui.c.bg)
             setOnApplyWindowInsetsListener { v, insets ->
                 val bars = insets.getInsets(WindowInsets.Type.systemBars())
                 v.setPadding(bars.left, bars.top, bars.right, bars.bottom)
@@ -49,12 +53,15 @@ class MainActivity : Activity() {
 
         // Thanh tiêu đề gọn
         val header = ui.row().apply {
-            setBackgroundColor(Pal.CARD)
+            setBackgroundColor(ui.c.card)
             setPadding(ui.dp(14), ui.dp(12), ui.dp(14), ui.dp(12))
         }
-        val title = ui.tv("🌙 Lịch Âm & Widget Thời tiết", 17f, Pal.TEXT, bold = true)
+        val title = ui.tv("🌙 Lịch Âm & Widget Thời tiết", 16.5f, ui.c.text, bold = true)
         header.addView(title, ui.lpWeight(1f))
         root.addView(header, ui.lpMatch())
+
+        val topDiv = View(this).apply { setBackgroundColor(ui.c.border) }
+        root.addView(topDiv, LinearLayout.LayoutParams(LinearLayout.LayoutParams.MATCH_PARENT, 1))
 
         // Vùng hiển thị tab
         contentHost = FrameLayout(this)
@@ -63,32 +70,60 @@ class MainActivity : Activity() {
             LinearLayout.LayoutParams(LinearLayout.LayoutParams.MATCH_PARENT, 0, 1f)
         )
 
-        homeTab = HomeTab(ui)
-        val convertTab = ConvertTab(ui)
-        val reminderTab = ReminderTab(ui, { p, ok -> askPermission(p, ok) }) {
-            homeTab.refresh()
-            LockSync.syncAll(this, includeWallpaper = true, forceWallpaper = false)
+        homeTab = HomeTab(ui) {
+            ui.toast("Đang cập nhật thời tiết (${Prefs.weatherSource(this).title})…")
+            LockSync.fetchWeatherAndSyncAll(this, force = true) {
+                runOnUiThread {
+                    homeTab.refresh()
+                    widgetTab.renderPreview()
+                    lockTab.refreshPreviews()
+                }
+            }
         }
-        widgetTab = WidgetTab(ui) { p, ok -> askPermission(p, ok) }
+        val convertTab = ConvertTab(ui)
+        val fengTab = FengTab(
+            ui = ui,
+            askPerm = { p, ok -> askPermission(p, ok) },
+            onEventsChanged = {
+                homeTab.refresh()
+                LockSync.syncAll(this, includeWallpaper = true, forceWallpaper = false)
+            },
+            onApplyPreset = { preset ->
+                widgetTab.applyPreset(preset)
+                selectTab(3)
+            }
+        )
+        widgetTab = WidgetTab(
+            ui = ui,
+            askPerm = { p, ok -> askPermission(p, ok) },
+            onThemeChanged = { recreate() },
+            onWeatherUpdated = {
+                homeTab.refresh()
+                lockTab.refreshPreviews()
+            }
+        )
         lockTab = LockTab(ui, ::askPermission, ::pickImage)
 
         tabViews = listOf(
             homeTab.view(),
             convertTab.view(),
-            reminderTab.view(),
+            fengTab.view(),
             widgetTab.view(),
             lockTab.view()
         )
         tabViews.forEach { contentHost.addView(it) }
 
+        val navDiv = View(this).apply { setBackgroundColor(ui.c.border) }
+        root.addView(navDiv, LinearLayout.LayoutParams(LinearLayout.LayoutParams.MATCH_PARENT, 1))
+
         // Thanh điều hướng 5 tab dưới cùng
         val navBar = ui.row().apply {
-            setBackgroundColor(Pal.CARD)
+            setBackgroundColor(ui.c.card)
             setPadding(ui.dp(3), ui.dp(6), ui.dp(3), ui.dp(4))
         }
-        val labels = listOf("📅\nLịch", "🔄\nĐổi ngày", "🔔\nNhắc lịch", "🎨\nWidget", "🔒\nKhóa")
+        val labels = listOf("📅\nLịch", "🔄\nĐổi ngày", "☯️\nPhong thủy", "🎨\nCài đặt", "🔒\nKhóa")
         tabButtons = labels.mapIndexed { idx, txt ->
-            ui.tv(txt, 10.5f, Pal.SUB, bold = true).apply {
+            ui.tv(txt, 10.2f, ui.c.sub, bold = true).apply {
                 gravity = Gravity.CENTER
                 setPadding(ui.dp(2), ui.dp(6), ui.dp(2), ui.dp(6))
                 setOnClickListener { selectTab(idx) }
@@ -97,11 +132,11 @@ class MainActivity : Activity() {
         root.addView(navBar, ui.lpMatch())
 
         // Footer: Thông tin tác giả & Donate (chạm để sao chép STK)
-        val divider = View(this).apply { setBackgroundColor(Pal.BORDER) }
+        val divider = View(this).apply { setBackgroundColor(ui.c.border) }
         root.addView(divider, LinearLayout.LayoutParams(LinearLayout.LayoutParams.MATCH_PARENT, 1))
 
         val footer = ui.col().apply {
-            setBackgroundColor(Pal.BG)
+            setBackgroundColor(ui.c.bg)
             gravity = Gravity.CENTER
             setPadding(ui.dp(10), ui.dp(5), ui.dp(10), ui.dp(6))
             setOnClickListener {
@@ -111,13 +146,13 @@ class MainActivity : Activity() {
             }
         }
         footer.addView(
-            ui.tv("Tác giả • Lịch Âm & Widget v1.1.0", 10.5f, Pal.SUB).apply {
+            ui.tv("Tác giả • Lịch Âm & Widget v1.2.0", 10.5f, ui.c.sub).apply {
                 gravity = Gravity.CENTER
             },
             ui.lpMatch()
         )
         footer.addView(
-            ui.tv("❤️ Donate ủng hộ tác giả 1017851916 Vietcombank", 11.5f, Pal.AMBER, bold = true).apply {
+            ui.tv("❤️ Donate ủng hộ tác giả 1017851916 Vietcombank", 11.5f, ui.c.amber, bold = true).apply {
                 gravity = Gravity.CENTER
             },
             ui.lpMatch(topDp = 1)
@@ -125,29 +160,45 @@ class MainActivity : Activity() {
         root.addView(footer, ui.lpMatch())
 
         setContentView(root)
-        selectTab(0)
+        applySystemBarAppearance()
+        selectTab(currentTab)
 
         // Đặt lịch nhắc, lịch cập nhật 00:02 và đồng bộ thời tiết/màn hình khóa
         Reminders.schedule(this)
         LockSync.scheduleMidnightTick(this)
         LockSync.fetchWeatherAndSyncAll(this, force = false) {
             runOnUiThread {
+                homeTab.refresh()
                 widgetTab.renderPreview()
                 lockTab.refreshPreviews()
             }
         }
     }
 
+    private fun applySystemBarAppearance() {
+        val controller = window.insetsController ?: return
+        val lightFlags = WindowInsetsController.APPEARANCE_LIGHT_STATUS_BARS or
+            WindowInsetsController.APPEARANCE_LIGHT_NAVIGATION_BARS
+        controller.setSystemBarsAppearance(if (ui.c.isDark) 0 else lightFlags, lightFlags)
+    }
+
+    override fun onSaveInstanceState(outState: Bundle) {
+        super.onSaveInstanceState(outState)
+        outState.putInt(STATE_TAB, currentTab)
+    }
+
     private fun selectTab(index: Int) {
+        currentTab = index
         tabViews.forEachIndexed { i, v ->
             v.visibility = if (i == index) View.VISIBLE else View.GONE
         }
         tabButtons.forEachIndexed { i, b ->
             val active = i == index
-            b.setTextColor(if (active) Color.WHITE else Pal.SUB)
-            b.background = if (active) ui.rect(Pal.INDIGO, 10) else null
+            b.setTextColor(if (active) Color.WHITE else ui.c.sub)
+            b.background = if (active) ui.rect(ui.c.indigo, 10) else null
         }
         when (index) {
+            0 -> homeTab.refresh()
             3 -> widgetTab.renderPreview()
             4 -> lockTab.refreshPreviews()
         }
@@ -213,6 +264,7 @@ class MainActivity : Activity() {
     }
 
     companion object {
+        private const val STATE_TAB = "cur_tab"
         private const val REQ_PERM = 1001
         private const val REQ_PICK_IMAGE = 1002
         private const val DONATE_ACCOUNT = "1017851916"

@@ -17,7 +17,6 @@ import android.os.BatteryManager
 import android.util.TypedValue
 import android.view.View
 import android.widget.RemoteViews
-import org.json.JSONObject
 import java.time.DayOfWeek
 import java.time.LocalDate
 import kotlin.math.roundToInt
@@ -132,69 +131,69 @@ object Renderer {
     }
 
     fun readWeatherSnapshot(ctx: Context, today: LocalDate = LocalDate.now()): WeatherSnapshot {
-        val prefs = Prefs.get(ctx)
-        val place = Prefs.place(ctx)
-        val wjson = prefs.getString("wjson", null)
-        val ajson = prefs.getString("ajson", null)
+        val cached = Weather.cached(ctx)
+        val place = cached?.city?.takeIf { it.isNotBlank() } ?: Prefs.place(ctx)
 
-        var tempTxt = "☀️ --°"
-        var extraTxt = "Chạm để cập nhật thời tiết"
-        val forecastList = mutableListOf<ForecastDay>()
+        if (cached == null) {
+            return WeatherSnapshot(
+                place = place,
+                tempText = "☀️ --°",
+                extraText = "Chạm để cập nhật thời tiết",
+                aqiShort = "AQI --",
+                aqiFull = "Chất lượng không khí: chưa có dữ liệu",
+                forecast = emptyList()
+            )
+        }
 
-        if (wjson != null) {
-            try {
-                val wObj = JSONObject(wjson)
-                val cur = wObj.getJSONObject("current")
-                val code = cur.optInt("weather_code", 0)
-                val temp = cur.optDouble("temperature_2m", Double.NaN)
-                val hum = cur.optInt("relative_humidity_2m", -1)
-                val wind = cur.optDouble("wind_speed_10m", Double.NaN)
-                tempTxt = if (!temp.isNaN()) "${Weather.icon(code)} ${temp.roundToInt()}°" else "☀️ --°"
-                val parts = mutableListOf(Weather.desc(code))
-                if (hum >= 0) parts.add("Ẩm $hum%")
-                if (!wind.isNaN()) parts.add("Gió ${wind.roundToInt()} km/h")
-                extraTxt = parts.joinToString(" • ")
+        val tempTxt = if (!cached.temp.isNaN()) {
+            "${Weather.icon(cached.wmoCode)} ${cached.temp.roundToInt()}°"
+        } else "☀️ --°"
 
-                val daily = wObj.optJSONObject("daily")
-                val codes = daily?.optJSONArray("weather_code")
-                val maxArr = daily?.optJSONArray("temperature_2m_max")
-                val minArr = daily?.optJSONArray("temperature_2m_min")
-                val popArr = daily?.optJSONArray("precipitation_probability_max")
-                if (codes != null && maxArr != null && minArr != null) {
-                    for (i in 0..2) {
-                        if (i >= codes.length()) break
-                        val d = today.plusDays(i.toLong())
-                        val label = when (i) {
-                            0 -> "H.NAY"
-                            1 -> "NGÀY MAI"
-                            else -> Lunar.dayOfWeekShort(d) + " ${d.dayOfMonth}/${d.monthValue}"
-                        }
-                        val fcCode = codes.optInt(i, 0)
-                        val tMax = maxArr.optDouble(i, Double.NaN)
-                        val tMin = minArr.optDouble(i, Double.NaN)
-                        val pop = popArr?.optInt(i, -1) ?: -1
-                        val tStr = if (!tMin.isNaN() && !tMax.isNaN()) "${tMin.roundToInt()}°/${tMax.roundToInt()}°" else "--°/--°"
-                        forecastList.add(
-                            ForecastDay(
-                                label = label,
-                                icon = Weather.icon(fcCode),
-                                tempRange = tStr,
-                                rainPct = if (pop >= 0) "💧 $pop%" else ""
-                            )
-                        )
-                    }
-                }
-            } catch (_: Exception) {
-                extraTxt = "Lỗi dữ liệu thời tiết"
+        val parts = mutableListOf(Weather.desc(cached.wmoCode))
+        if (cached.humidity >= 0) parts.add("Ẩm ${cached.humidity}%")
+        if (!cached.windKmh.isNaN()) parts.add("Gió ${cached.windKmh.roundToInt()} km/h")
+        val extraTxt = parts.joinToString(" • ")
+
+        val aqiShort = if (cached.aqi >= 0) {
+            val (dot, level, _) = Weather.aqiInfo(cached.aqi)
+            "$dot AQI ${cached.aqi} • $level"
+        } else "AQI --"
+
+        val aqiFull = if (cached.aqi >= 0) {
+            val (dot, level, advice) = Weather.aqiInfo(cached.aqi)
+            val pmPart = buildString {
+                if (!cached.pm25.isNaN()) append(" • PM2.5 ${cached.pm25.roundToInt()}")
+                if (!cached.pm10.isNaN()) append(" • PM10 ${cached.pm10.roundToInt()} µg/m³")
             }
+            "$dot AQI ${cached.aqi} ($level)$pmPart\n$advice"
+        } else "Chất lượng không khí: chưa có dữ liệu"
+
+        val forecastList = cached.forecast.mapIndexed { idx, f ->
+            val tStr = if (!f.tempMin.isNaN() && !f.tempMax.isNaN()) {
+                "${f.tempMin.roundToInt()}°/${f.tempMax.roundToInt()}°"
+            } else "--°/--°"
+            val label = f.label.ifBlank {
+                val d = today.plusDays(idx.toLong())
+                when (idx) {
+                    0 -> "H.NAY"
+                    1 -> "NGÀY MAI"
+                    else -> "${Lunar.dayOfWeekShort(d)} ${d.dayOfMonth}/${d.monthValue}"
+                }
+            }
+            ForecastDay(
+                label = label,
+                icon = Weather.icon(f.wmoCode),
+                tempRange = tStr,
+                rainPct = if (f.rainProb >= 0) "💧 ${f.rainProb}%" else ""
+            )
         }
 
         return WeatherSnapshot(
             place = place,
             tempText = tempTxt,
             extraText = extraTxt,
-            aqiShort = formatShortAqi(ajson),
-            aqiFull = formatFullAqi(ajson),
+            aqiShort = aqiShort,
+            aqiFull = aqiFull,
             forecast = forecastList
         )
     }
@@ -217,8 +216,8 @@ object Renderer {
         // Riêng WidgetLock chuyên gọn cho màn hình khóa (không lặp đồng hồ hệ thống)
         if (kind == "lock") {
             val reqBase = kind.hashCode() and 0x0FFF
-            rv.setOnClickPendingIntent(R.id.w_root, Links.pending(ctx, "app", reqBase + 1))
-            rv.setOnClickPendingIntent(R.id.clock_area, Links.pending(ctx, "app", reqBase + 2))
+            rv.setOnClickPendingIntent(R.id.w_root, Links.pending(ctx, "calendar", reqBase + 1))
+            rv.setOnClickPendingIntent(R.id.clock_area, Links.pending(ctx, "calendar", reqBase + 2))
             rv.setOnClickPendingIntent(R.id.weather_area, Links.pending(ctx, "weather", reqBase + 3))
 
             val hidePersonal = prefs.getBoolean("lock_hide_events", false)
@@ -245,7 +244,7 @@ object Renderer {
         }
 
         // 2. Hiệu ứng thời tiết động trên ViewFlipper (cho 4 widget màn hình chính)
-        val fxKind = Fx.resolveKind(prefs)
+        val fxKind = Fx.resolveKind(ctx)
         val fxAlpha = prefs.getInt("fx_alpha", 55)
         rv.setViewVisibility(R.id.fx_rain, View.GONE)
         rv.setViewVisibility(R.id.fx_snow, View.GONE)
@@ -271,12 +270,15 @@ object Renderer {
             }
         }
 
-        // 3. Sự kiện chạm (tất cả FLAG_IMMUTABLE)
+        // 3. Sự kiện chạm (tất cả FLAG_IMMUTABLE, hỗ trợ app tùy chọn của người dùng)
         val reqBase = kind.hashCode() and 0x0FFF
-        rv.setOnClickPendingIntent(R.id.w_root, Links.pending(ctx, "app", reqBase + 1))
+        rv.setOnClickPendingIntent(R.id.w_root, Links.pending(ctx, "calendar", reqBase + 1))
         rv.setOnClickPendingIntent(R.id.clock_area, Links.pending(ctx, "clock", reqBase + 2))
         if (kind != "2x1") {
             rv.setOnClickPendingIntent(R.id.weather_area, Links.pending(ctx, "weather", reqBase + 3))
+        }
+        if (kind == "4x2" || kind == "4x3") {
+            rv.setOnClickPendingIntent(R.id.week_area, Links.pending(ctx, "calendar", reqBase + 4))
         }
 
         // 4. Đồng hồ & Ngày Dương/Âm
@@ -406,38 +408,6 @@ object Renderer {
                 rv.setTextColor(FC_T_IDS[i], style.text)
                 rv.setTextViewText(FC_P_IDS[i], item.rainPct)
             }
-        }
-    }
-
-    private fun formatShortAqi(ajson: String?): String {
-        if (ajson == null) return "AQI --"
-        return try {
-            val cur = JSONObject(ajson).getJSONObject("current")
-            val aqi = cur.optInt("us_aqi", -1)
-            if (aqi < 0) return "AQI --"
-            val (dot, level, _) = Weather.aqiInfo(aqi)
-            "$dot AQI $aqi • $level"
-        } catch (_: Exception) {
-            "AQI --"
-        }
-    }
-
-    private fun formatFullAqi(ajson: String?): String {
-        if (ajson == null) return "Chất lượng không khí: chưa có dữ liệu"
-        return try {
-            val cur = JSONObject(ajson).getJSONObject("current")
-            val aqi = cur.optInt("us_aqi", -1)
-            val pm25 = cur.optDouble("pm2_5", Double.NaN)
-            val pm10 = cur.optDouble("pm10", Double.NaN)
-            if (aqi < 0) return "Chất lượng không khí: chưa có dữ liệu"
-            val (dot, level, advice) = Weather.aqiInfo(aqi)
-            val pmPart = buildString {
-                if (!pm25.isNaN()) append(" • PM2.5 ${pm25.roundToInt()}")
-                if (!pm10.isNaN()) append(" • PM10 ${pm10.roundToInt()} µg/m³")
-            }
-            "$dot AQI $aqi ($level)$pmPart\n$advice"
-        } catch (_: Exception) {
-            "Chất lượng không khí: lỗi dữ liệu"
         }
     }
 

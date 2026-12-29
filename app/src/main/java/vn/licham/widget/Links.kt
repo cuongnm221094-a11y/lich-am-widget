@@ -9,6 +9,8 @@ import android.provider.AlarmClock
 
 /**
  * Tạo PendingIntent (luôn dùng FLAG_IMMUTABLE) cho các vùng chạm trên Widget.
+ * Hỗ trợ người dùng tùy chọn app mở nhanh cho từng vùng (clock, calendar, weather)
+ * và tự động fallback sang app mặc định của máy.
  */
 object Links {
 
@@ -37,8 +39,50 @@ object Links {
         return null
     }
 
+    /**
+     * Trả về danh sách (Tên hiển thị, packageName) các ứng dụng có biểu tượng Launcher
+     * để người dùng gán mở nhanh khi chạm vào Widget.
+     */
+    fun launcherApps(ctx: Context): List<Pair<String, String>> {
+        val pm = ctx.packageManager
+        val main = Intent(Intent.ACTION_MAIN).addCategory(Intent.CATEGORY_LAUNCHER)
+        val seen = HashSet<String>()
+        val list = mutableListOf<Pair<String, String>>()
+        val resolved = try {
+            pm.queryIntentActivities(main, 0)
+        } catch (_: Exception) {
+            emptyList()
+        }
+        for (ri in resolved) {
+            val pkg = ri.activityInfo?.packageName ?: continue
+            if (seen.add(pkg)) {
+                val label = ri.loadLabel(pm)?.toString()?.trim()?.ifEmpty { pkg } ?: pkg
+                list.add(label to pkg)
+            }
+        }
+        return list.sortedBy { it.first.lowercase() }
+    }
+
+    fun appLabelForPackage(ctx: Context, pkg: String): String {
+        if (pkg.isBlank()) return "Tự động (mặc định)"
+        val pm = ctx.packageManager
+        return try {
+            val info = pm.getApplicationInfo(pkg, 0)
+            pm.getApplicationLabel(info).toString()
+        } catch (_: Exception) {
+            pkg
+        }
+    }
+
     fun intentFor(ctx: Context, kind: String): Intent {
         val pm = ctx.packageManager
+        val customPkg = Prefs.tapPkg(ctx, kind)
+        if (customPkg.isNotEmpty()) {
+            pm.getLaunchIntentForPackage(customPkg)?.let {
+                return it.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
+            }
+        }
+
         return when (kind) {
             "clock" -> {
                 val showAlarms = Intent(AlarmClock.ACTION_SHOW_ALARMS).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
@@ -58,7 +102,6 @@ object Links {
                 }
             }
             else -> {
-                // Mở trực tiếp ứng dụng Lịch Âm
                 Intent(ctx, MainActivity::class.java).addFlags(
                     Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_CLEAR_TOP
                 )

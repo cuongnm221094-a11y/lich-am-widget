@@ -1,6 +1,7 @@
 package vn.licham.widget
 
 import android.Manifest
+import android.app.AlertDialog
 import android.appwidget.AppWidgetManager
 import android.content.ComponentName
 import android.graphics.Color
@@ -16,31 +17,18 @@ import android.widget.SeekBar
 import android.widget.TextView
 
 /**
- * Tab 4: Thư viện ghim 4 Widget, Cấu hình vị trí thời tiết (không dùng GPS chạy nền),
- * và Studio tùy biến giao diện + hiệu ứng thời tiết Widget.
+ * Tab 4 (Cài đặt & Studio Widget):
+ * - Chế độ giao diện ứng dụng: Tối / Sáng / Theo hệ thống
+ * - Đa nguồn Thời tiết (5 nguồn HTTPS có tự động dự phòng) + Vị trí GPS/thủ công
+ * - Thư viện 4 Widget màn hình chính + 6 Preset Glass (Kính mờ Sáng/Tối, Lục Bảo...)
+ * - Chọn ứng dụng mở nhanh khi chạm vào Widget (Đồng hồ / Lịch / Thời tiết)
  */
 class WidgetTab(
     private val ui: Ui,
-    private val askPerm: (String, () -> Unit) -> Unit
+    private val askPerm: (String, () -> Unit) -> Unit,
+    private val onThemeChanged: () -> Unit,
+    private val onWeatherUpdated: () -> Unit
 ) {
-
-    private data class ThemePreset(
-        val name: String,
-        val bg1: String,
-        val bg2: String,
-        val txt: String,
-        val acc: String,
-        val brd: String,
-        val opacity: Int
-    )
-
-    private val presets = listOf(
-        ThemePreset("Đêm Xanh", "#0F172A", "#1E3A8A", "#F8FAFC", "#FBBF24", "#60A5FA", 88),
-        ThemePreset("Kính Tối", "#090D16", "#1E293B", "#F1F5F9", "#38BDF8", "#94A3B8", 76),
-        ThemePreset("Hoàng Hôn", "#3B0764", "#9D174D", "#FFFBEB", "#FDE047", "#F472B6", 86),
-        ThemePreset("Rừng Sâu", "#064E3B", "#0F172A", "#ECFDF5", "#6EE7B7", "#34D399", 88),
-        ThemePreset("Trong Suốt", "#0F172A", "#0F172A", "#FFFFFF", "#FBBF24", "#FFFFFF", 38)
-    )
 
     private lateinit var previewFrame: FrameLayout
     private var previewKind = "4x2"
@@ -52,6 +40,7 @@ class WidgetTab(
     private lateinit var txtIn: EditText
     private lateinit var accIn: EditText
     private lateinit var statusTv: TextView
+    private lateinit var srcBox: LinearLayout
 
     fun view(): View {
         val scroll = ScrollView(ui.ctx).apply { isFillViewport = true }
@@ -60,41 +49,51 @@ class WidgetTab(
         }
         val prefs = Prefs.get(ui.ctx)
 
-        // 1. Ghim nhanh 4 Widget
-        val pinCard = ui.card(root)
-        pinCard.addView(ui.tv("📌 Thư viện 4 Widget màn hình chính", 15.5f, Pal.TEXT, bold = true))
-        pinCard.addView(
-            ui.tv("Chọn kích thước để xem trước hoặc nhấn Ghim để đặt ngay ra màn hình chính.", 12.5f, Pal.SUB),
-            ui.lpMatch(topDp = 4, bottomDp = 8)
-        )
-
-        val pinRow = ui.row()
-        Renderer.TARGETS.forEachIndexed { idx, t ->
-            val b = ui.btn(t.kind, Pal.FIELD, Pal.TEXT) {
-                previewKind = t.kind
-                renderPreview()
+        // ============================================================
+        // 1. Chế độ giao diện Sáng / Tối / Hệ thống
+        // ============================================================
+        val themeCard = ui.card(root)
+        themeCard.addView(ui.tv("🌗 Giao diện ứng dụng", 15f, ui.c.text, bold = true))
+        val curMode = Prefs.appThemeMode(ui.ctx)
+        val themeRow = ui.row()
+        val modes = listOf("dark" to "🌙 Tối", "light" to "☀️ Sáng", "system" to "📱 Hệ thống")
+        modes.forEachIndexed { idx, (code, label) ->
+            val active = curMode == code
+            val b = ui.btn(
+                label,
+                if (active) ui.c.indigo else ui.c.field,
+                if (active) Color.WHITE else ui.c.text
+            ) {
+                if (Prefs.appThemeMode(ui.ctx) != code) {
+                    Prefs.setAppThemeMode(ui.ctx, code)
+                    onThemeChanged()
+                }
             }
-            pinRow.addView(b, ui.lpWeight(1f, rightDp = if (idx < 3) 6 else 0))
+            themeRow.addView(b, ui.lpWeight(1f, rightDp = if (idx < modes.lastIndex) 6 else 0))
         }
-        pinCard.addView(pinRow, ui.lpMatch(bottomDp = 10))
+        themeCard.addView(themeRow, ui.lpMatch(topDp = 8))
 
-        previewFrame = FrameLayout(ui.ctx)
-        pinCard.addView(previewFrame, ui.lpMatch(bottomDp = 10))
-
-        pinCard.addView(
-            ui.btn("Ghim Widget đang chọn ra màn hình chính", Pal.INDIGO, Color.WHITE) {
-                val target = Renderer.TARGETS.firstOrNull { it.kind == previewKind } ?: Renderer.TARGETS.last()
-                pinWidget(target.cls)
-            },
-            ui.lpMatch()
+        // ============================================================
+        // 2. Đa nguồn Thời tiết & AQI (5 nguồn HTTPS)
+        // ============================================================
+        val srcCard = ui.card(root)
+        srcCard.addView(ui.tv("🌐 Nguồn Thời tiết & AQI (5 nguồn HTTPS)", 15f, ui.c.text, bold = true))
+        srcCard.addView(
+            ui.tv("Nếu nguồn đang chọn gặp lỗi hoặc thiếu API key, app sẽ tự động dự phòng về Open-Meteo.", 12f, ui.c.sub),
+            ui.lpMatch(topDp = 3, bottomDp = 8)
         )
+        srcBox = ui.col()
+        srcCard.addView(srcBox, ui.lpMatch())
+        renderWeatherSources()
 
-        // 2. Vị trí & Thời tiết (không dùng GPS chạy nền)
+        // ============================================================
+        // 3. Vị trí Thời tiết (không dùng GPS chạy nền)
+        // ============================================================
         val locCard = ui.card(root)
-        locCard.addView(ui.tv("🌤️ Vị trí Thời tiết & AQI (Open-Meteo HTTPS)", 15.5f, Pal.TEXT, bold = true))
+        locCard.addView(ui.tv("📍 Vị trí Thời tiết & AQI", 15f, ui.c.text, bold = true))
         locCard.addView(
-            ui.tv("Ứng dụng chỉ lấy vị trí khi bạn chủ động nhấn nút (không theo dõi chạy nền).", 12f, Pal.GREEN),
-            ui.lpMatch(topDp = 4, bottomDp = 8)
+            ui.tv("Chỉ lấy vị trí thô khi bạn nhấn nút (không theo dõi chạy nền).", 12f, ui.c.green),
+            ui.lpMatch(topDp = 3, bottomDp = 8)
         )
 
         val cityNames = listOf("— Chọn nhanh tỉnh/thành —") + Prefs.VN_CITIES.map { it.name }
@@ -122,54 +121,76 @@ class WidgetTab(
         coordRow.addView(lonIn, ui.lpWeight(1f))
         locCard.addView(coordRow, ui.lpMatch(bottomDp = 8))
 
-        statusTv = ui.tv("", 12f, Pal.SUB)
+        statusTv = ui.tv("", 12f, ui.c.sub)
         val locBtnRow = ui.row()
         locBtnRow.addView(
-            ui.btn("📍 Lấy vị trí hiện tại", Pal.FIELD, Pal.ACCENT) { fetchCurrentLocation() },
+            ui.btn("📍 Lấy vị trí hiện tại", ui.c.field, ui.c.accent) { fetchCurrentLocation() },
             ui.lpWeight(1f, rightDp = 8)
         )
         locBtnRow.addView(
-            ui.btn("🔄 Cập nhật thời tiết", Pal.INDIGO, Color.WHITE) { saveAndRefreshWeather() },
+            ui.btn("🔄 Cập nhật thời tiết", ui.c.indigo, Color.WHITE) { saveAndRefreshWeather() },
             ui.lpWeight(1f)
         )
         locCard.addView(locBtnRow, ui.lpMatch())
         locCard.addView(statusTv, ui.lpMatch(topDp = 6))
 
-        // 3. Studio tùy biến Widget
-        val stCard = ui.card(root)
-        stCard.addView(ui.tv("🎨 Studio Tùy Biến Widget", 15.5f, Pal.TEXT, bold = true))
+        // ============================================================
+        // 4. Thư viện 4 Widget màn hình chính
+        // ============================================================
+        val pinCard = ui.card(root)
+        pinCard.addView(ui.tv("📌 Thư viện 4 Widget màn hình chính", 15f, ui.c.text, bold = true))
+        pinCard.addView(
+            ui.tv("Chọn kích thước để xem trước hoặc nhấn Ghim để đặt ngay ra màn hình chính.", 12f, ui.c.sub),
+            ui.lpMatch(topDp = 3, bottomDp = 8)
+        )
 
-        // Presets
-        val pRow = ui.row()
-        presets.forEachIndexed { idx, p ->
-            val chip = ui.btn(p.name, Color.parseColor(p.bg1), Color.parseColor(p.txt)) {
-                bg1In.setText(p.bg1)
-                bg2In.setText(p.bg2)
-                txtIn.setText(p.txt)
-                accIn.setText(p.acc)
-                prefs.edit()
-                    .putString("bg1", p.bg1)
-                    .putString("bg2", p.bg2)
-                    .putString("txt_col", p.txt)
-                    .putString("acc_col", p.acc)
-                    .putString("brd_col", p.brd)
-                    .putInt("opacity", p.opacity)
-                    .apply()
-                Renderer.updateAll(ui.ctx)
+        val pinRow = ui.row()
+        Renderer.TARGETS.forEachIndexed { idx, t ->
+            val b = ui.btn(t.kind, ui.c.field, ui.c.text) {
+                previewKind = t.kind
                 renderPreview()
-                ui.toast("Đã áp dụng mẫu ${p.name}")
             }
-            chip.textSize = 11f
-            chip.setPadding(ui.dp(4), ui.dp(6), ui.dp(4), ui.dp(6))
-            pRow.addView(chip, ui.lpWeight(1f, rightDp = if (idx < presets.lastIndex) 4 else 0))
+            pinRow.addView(b, ui.lpWeight(1f, rightDp = if (idx < 3) 6 else 0))
         }
-        stCard.addView(pRow, ui.lpMatch(topDp = 8, bottomDp = 10))
+        pinCard.addView(pinRow, ui.lpMatch(bottomDp = 10))
+
+        previewFrame = FrameLayout(ui.ctx)
+        pinCard.addView(previewFrame, ui.lpMatch(bottomDp = 10))
+
+        pinCard.addView(
+            ui.btn("Ghim Widget đang chọn ra màn hình chính", ui.c.indigo, Color.WHITE) {
+                val target = Renderer.TARGETS.firstOrNull { it.kind == previewKind } ?: Renderer.TARGETS.last()
+                pinWidget(target.cls)
+            },
+            ui.lpMatch()
+        )
+
+        // ============================================================
+        // 5. Studio Tùy Biến Widget (6 Preset Glass)
+        // ============================================================
+        val stCard = ui.card(root)
+        stCard.addView(ui.tv("🎨 Studio Tùy Biến Widget (Glass Presets)", 15f, ui.c.text, bold = true))
+
+        // 2 hàng x 3 preset
+        WidgetPresets.ALL.chunked(3).forEach { chunk ->
+            val pRow = ui.row()
+            chunk.forEachIndexed { idx, p ->
+                val chip = ui.btn(p.name, Color.parseColor(p.bg1), Color.parseColor(p.txt)) {
+                    applyPreset(p)
+                }
+                chip.textSize = 11.5f
+                chip.setPadding(ui.dp(4), ui.dp(6), ui.dp(4), ui.dp(6))
+                pRow.addView(chip, ui.lpWeight(1f, rightDp = if (idx < chunk.lastIndex) 5 else 0))
+            }
+            stCard.addView(pRow, ui.lpMatch(topDp = 6))
+        }
 
         bg1In = ui.input("#0F172A").apply { setText(prefs.getString("bg1", "#0F172A")) }
         bg2In = ui.input("#1E293B").apply { setText(prefs.getString("bg2", "#1E293B")) }
         txtIn = ui.input("#F8FAFC").apply { setText(prefs.getString("txt_col", "#F8FAFC")) }
         accIn = ui.input("#FBBF24").apply { setText(prefs.getString("acc_col", "#FBBF24")) }
 
+        stCard.addView(View(ui.ctx), LinearLayout.LayoutParams(1, ui.dp(8)))
         addColorPair(stCard, "Màu nền 1", bg1In, "Màu nền 2", bg2In)
         addColorPair(stCard, "Màu chữ", txtIn, "Màu nhấn ÂL", accIn)
 
@@ -177,17 +198,15 @@ class WidgetTab(
         addSlider(stCard, "Bo góc Widget", "radius", 0, 32, prefs.getInt("radius", 18), "dp")
         addSlider(stCard, "Cỡ đồng hồ", "scale", 80, 125, prefs.getInt("scale", 100), "%")
 
-        // Hiệu ứng thời tiết
         val fxRow = ui.row()
-        fxRow.addView(ui.tv("Hiệu ứng Widget:", 13.5f, Pal.TEXT), ui.lpWeight(1f))
+        fxRow.addView(ui.tv("Hiệu ứng Widget:", 13.5f, ui.c.text), ui.lpWeight(1f))
         val curFx = prefs.getString("fx_mode", "auto") ?: "auto"
         val fxSpin = ui.spinner(Fx.MODE_LABELS).apply {
             setSelection(Fx.MODES.indexOf(curFx).coerceAtLeast(0))
             onItemSelectedListener = object : AdapterView.OnItemSelectedListener {
                 override fun onItemSelected(parent: AdapterView<*>?, view: View?, pos: Int, id: Long) {
                     prefs.edit().putString("fx_mode", Fx.MODES[pos]).apply()
-                    Renderer.updateAll(ui.ctx)
-                    renderPreview()
+                    applyWidgetNow()
                 }
                 override fun onNothingSelected(parent: AdapterView<*>?) {}
             }
@@ -212,7 +231,7 @@ class WidgetTab(
         })
 
         stCard.addView(
-            ui.btn("💾 Lưu giao diện & Cập nhật Widget", Pal.GREEN, Color.parseColor("#064E3B")) {
+            ui.btn("💾 Lưu giao diện & Cập nhật Widget", ui.c.green, Color.WHITE) {
                 val cBg1 = Prefs.sanitizeHexColor(bg1In.text.toString(), "#0F172A")
                 val cBg2 = Prefs.sanitizeHexColor(bg2In.text.toString(), "#1E293B")
                 val cTxt = Prefs.sanitizeHexColor(txtIn.text.toString(), "#F8FAFC")
@@ -233,19 +252,153 @@ class WidgetTab(
             ui.lpMatch(topDp = 10)
         )
 
+        // ============================================================
+        // 6. Tùy chọn app mở nhanh khi chạm vào Widget
+        // ============================================================
+        val tapCard = ui.card(root)
+        tapCard.addView(ui.tv("👆 App mở nhanh khi chạm Widget", 15f, ui.c.text, bold = true))
+        tapCard.addView(
+            ui.tv("Gán ứng dụng yêu thích khi bấm vào từng vùng trên Widget (chạm để chọn lại).", 12f, ui.c.sub),
+            ui.lpMatch(topDp = 3, bottomDp = 8)
+        )
+        addTapRow(tapCard, "⏰ Chạm vùng Đồng hồ", "clock")
+        addTapRow(tapCard, "📅 Chạm vùng Lịch / Nền", "calendar")
+        addTapRow(tapCard, "☀️ Chạm vùng Thời tiết", "weather")
+
         scroll.addView(root)
         renderPreview()
         return scroll
     }
 
+    fun applyPreset(p: WidgetPreset) {
+        Prefs.applyWidgetPreset(ui.ctx, p)
+        if (::bg1In.isInitialized) {
+            bg1In.setText(p.bg1)
+            bg2In.setText(p.bg2)
+            txtIn.setText(p.txt)
+            accIn.setText(p.acc)
+        }
+        applyWidgetNow()
+        ui.toast("Đã áp dụng mẫu ${p.name}")
+    }
+
+    private fun renderWeatherSources() {
+        srcBox.removeAllViews()
+        val current = Prefs.weatherSource(ui.ctx)
+
+        for (src in WeatherSource.entries) {
+            val active = src == current
+            val item = ui.col().apply {
+                background = ui.rect(
+                    if (active) ui.c.indigoSoft else ui.c.field,
+                    12,
+                    if (active) ui.c.indigo else ui.c.border,
+                    if (active) 2 else 1
+                )
+                setPadding(ui.dp(10), ui.dp(8), ui.dp(10), ui.dp(8))
+                setOnClickListener {
+                    Prefs.setWeatherSource(ui.ctx, src)
+                    renderWeatherSources()
+                    if (!src.requiresKey || Prefs.apiKey(ui.ctx, src).isNotEmpty()) {
+                        refreshWeatherNow("Đang kiểm tra nguồn ${src.title}…")
+                    }
+                }
+            }
+
+            val topRow = ui.row()
+            val prefix = if (active) "● " else "○ "
+            topRow.addView(ui.tv(prefix + src.title, 13.5f, ui.c.text, bold = true), ui.lpWeight(1f, rightDp = 6))
+            topRow.addView(
+                ui.pill(
+                    src.badge,
+                    if (src.requiresKey) ui.c.amberSoft else ui.c.greenSoft,
+                    if (src.requiresKey) ui.c.amber else ui.c.green,
+                    10.5f
+                )
+            )
+            item.addView(topRow, ui.lpMatch())
+            item.addView(ui.tv(src.desc, 11.5f, ui.c.sub), ui.lpMatch(topDp = 3))
+
+            if (active && src.requiresKey) {
+                val keyIn = ui.input(src.keyHint).apply {
+                    setText(Prefs.apiKey(ui.ctx, src))
+                }
+                item.addView(keyIn, ui.lpMatch(topDp = 6))
+                item.addView(
+                    ui.btn("Lưu API key & Kiểm tra nguồn", ui.c.indigo, Color.WHITE) {
+                        val ok = Prefs.setApiKey(ui.ctx, src, keyIn.text.toString())
+                        if (!ok) {
+                            ui.toast("API key không hợp lệ (chỉ gồm chữ, số, -, _, dài 8–128 ký tự)")
+                        } else {
+                            refreshWeatherNow("Đang thử tải thời tiết từ ${src.title}…")
+                        }
+                    },
+                    ui.lpMatch(topDp = 6)
+                )
+            }
+
+            srcBox.addView(item, ui.lpMatch(bottomDp = 6))
+        }
+    }
+
+    private fun refreshWeatherNow(msg: String) {
+        if (::statusTv.isInitialized) statusTv.text = msg
+        LockSync.fetchWeatherAndSyncAll(ui.ctx, force = true) {
+            Handler(Looper.getMainLooper()).post {
+                val w = Weather.cached(ui.ctx)
+                val info = if (w != null) {
+                    if (w.note.isNotBlank()) "⚠️ ${w.note}" else "✅ Đã tải xong từ ${w.sourceTitle}"
+                } else {
+                    "⚠️ Không thể tải thời tiết lúc này"
+                }
+                if (::statusTv.isInitialized) statusTv.text = info
+                renderPreview()
+                onWeatherUpdated()
+            }
+        }
+    }
+
+    private fun addTapRow(parent: LinearLayout, title: String, slot: String) {
+        val currentLabel = Links.appLabelForPackage(ui.ctx, Prefs.tapPkg(ui.ctx, slot))
+        val subTv = ui.tv(currentLabel, 12f, ui.c.accent)
+        val row = ui.row().apply {
+            background = ui.rect(ui.c.field, 10, ui.c.border, 1)
+            setPadding(ui.dp(10), ui.dp(8), ui.dp(10), ui.dp(8))
+            setOnClickListener { showAppPickerDialog(title, slot, subTv) }
+        }
+        val col = ui.col().apply {
+            addView(ui.tv(title, 13f, ui.c.text, bold = true))
+            addView(subTv, ui.lpMatch(topDp = 2))
+        }
+        row.addView(col, ui.lpWeight(1f))
+        row.addView(ui.tv("Chọn ▸", 12f, ui.c.sub, bold = true))
+        parent.addView(row, ui.lpMatch(bottomDp = 6))
+    }
+
+    private fun showAppPickerDialog(title: String, slot: String, targetTv: TextView) {
+        val apps = Links.launcherApps(ui.ctx)
+        val labels = arrayOf("Tự động (mặc định)") + apps.map { it.first }.toTypedArray()
+        AlertDialog.Builder(ui.ctx)
+            .setTitle(title)
+            .setItems(labels) { _, which ->
+                val pkg = if (which == 0) "" else apps[which - 1].second
+                Prefs.setTapPkg(ui.ctx, slot, pkg)
+                targetTv.text = labels[which]
+                applyWidgetNow()
+                ui.toast("Đã cập nhật app mở nhanh: ${labels[which]}")
+            }
+            .setNegativeButton("Đóng", null)
+            .show()
+    }
+
     private fun addColorPair(parent: LinearLayout, l1: String, e1: EditText, l2: String, e2: EditText) {
         val row = ui.row()
         val left = ui.col().apply {
-            addView(ui.tv(l1, 11.5f, Pal.SUB))
+            addView(ui.tv(l1, 11.5f, ui.c.sub))
             addView(e1, ui.lpMatch(topDp = 3))
         }
         val right = ui.col().apply {
-            addView(ui.tv(l2, 11.5f, Pal.SUB))
+            addView(ui.tv(l2, 11.5f, ui.c.sub))
             addView(e2, ui.lpMatch(topDp = 3))
         }
         row.addView(left, ui.lpWeight(1f, rightDp = 8))
@@ -262,7 +415,7 @@ class WidgetTab(
         current: Int,
         unit: String
     ) {
-        val label = ui.tv("$title: $current$unit", 12.5f, Pal.SUB)
+        val label = ui.tv("$title: $current$unit", 12.5f, ui.c.sub)
         val sb = SeekBar(ui.ctx).apply {
             this.max = max - min
             progress = (current - min).coerceIn(0, max - min)
@@ -277,7 +430,7 @@ class WidgetTab(
                 }
                 override fun onStartTrackingTouch(seekBar: SeekBar?) {}
                 override fun onStopTrackingTouch(seekBar: SeekBar?) {
-                    Renderer.updateAll(ui.ctx)
+                    applyWidgetNow()
                 }
             })
         }
@@ -291,6 +444,7 @@ class WidgetTab(
     }
 
     fun renderPreview() {
+        if (!::previewFrame.isInitialized) return
         val target = Renderer.TARGETS.firstOrNull { it.kind == previewKind } ?: Renderer.TARGETS[2]
         val rv = Renderer.build(ui.ctx, target.layoutRes, target.kind)
         val view = rv.apply(ui.ctx, previewFrame)
@@ -339,6 +493,7 @@ class WidgetTab(
                             lonIn.setText(Prefs.formatCoord(loc.longitude))
                             statusTv.text = "✅ Đã cập nhật vị trí: $name"
                             renderPreview()
+                            onWeatherUpdated()
                         }
                     }
                 }.start()
@@ -357,13 +512,6 @@ class WidgetTab(
         Prefs.saveLocation(ui.ctx, name, lat, lon)
         latIn.setText(Prefs.formatCoord(lat))
         lonIn.setText(Prefs.formatCoord(lon))
-        statusTv.text = "Đang tải thời tiết & AQI qua HTTPS…"
-
-        LockSync.fetchWeatherAndSyncAll(ui.ctx, force = true) {
-            Handler(Looper.getMainLooper()).post {
-                statusTv.text = "✅ Đã cập nhật thời tiết & AQI cho $name"
-                renderPreview()
-            }
-        }
+        refreshWeatherNow("Đang tải thời tiết & AQI từ ${Prefs.weatherSource(ui.ctx).title}…")
     }
 }

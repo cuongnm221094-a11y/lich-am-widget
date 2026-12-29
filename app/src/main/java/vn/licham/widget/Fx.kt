@@ -1,6 +1,5 @@
 package vn.licham.widget
 
-import android.content.SharedPreferences
 import android.graphics.Bitmap
 import android.graphics.Canvas
 import android.graphics.Color
@@ -10,7 +9,6 @@ import android.graphics.Path
 import android.graphics.RadialGradient
 import android.graphics.RectF
 import android.graphics.Shader
-import org.json.JSONObject
 import java.util.Random
 
 /**
@@ -21,19 +19,14 @@ object Fx {
     val MODES = listOf("auto", "rain", "snow", "glow", "none")
     val MODE_LABELS = listOf("Tự động theo thời tiết", "Mưa rơi", "Tuyết rơi", "Ánh sáng dịu", "Tắt hiệu ứng")
 
-    fun resolveKind(prefs: SharedPreferences): String {
-        val mode = prefs.getString("fx_mode", "auto") ?: "auto"
+    fun resolveKind(ctx: android.content.Context): String {
+        val mode = Prefs.get(ctx).getString("fx_mode", "auto") ?: "auto"
         if (mode != "auto") return mode
-        val wjson = prefs.getString("wjson", null) ?: return "glow"
-        return try {
-            val code = JSONObject(wjson).getJSONObject("current").optInt("weather_code", 0)
-            when (code) {
-                in 51..67, in 80..82, 95, 96, 99 -> "rain"
-                in 71..77, 85, 86 -> "snow"
-                else -> "glow"
-            }
-        } catch (_: Exception) {
-            "glow"
+        val code = Weather.cached(ctx)?.wmoCode ?: return "glow"
+        return when (code) {
+            in 51..67, in 80..82, 95, 96, 99 -> "rain"
+            in 71..77, 85, 86 -> "snow"
+            else -> "glow"
         }
     }
 

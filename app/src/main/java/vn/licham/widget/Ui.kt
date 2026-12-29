@@ -17,21 +17,68 @@ import android.widget.Spinner
 import android.widget.TextView
 import android.widget.Toast
 
+data class ThemeColors(
+    val isDark: Boolean,
+    val bg: Int,
+    val card: Int,
+    val field: Int,
+    val border: Int,
+    val text: Int,
+    val sub: Int,
+    val accent: Int,
+    val amber: Int,
+    val amberSoft: Int,
+    val red: Int,
+    val redSoft: Int,
+    val green: Int,
+    val greenSoft: Int,
+    val indigo: Int,
+    val indigoSoft: Int
+)
+
 object Pal {
-    val BG = Color.parseColor("#0B1120")
-    val CARD = Color.parseColor("#131C31")
-    val FIELD = Color.parseColor("#1E293B")
-    val BORDER = Color.parseColor("#2A3A57")
-    val TEXT = Color.parseColor("#F1F5F9")
-    val SUB = Color.parseColor("#94A3B8")
-    val ACCENT = Color.parseColor("#38BDF8")
-    val AMBER = Color.parseColor("#FBBF24")
-    val RED = Color.parseColor("#F87171")
-    val GREEN = Color.parseColor("#34D399")
-    val INDIGO = Color.parseColor("#6366F1")
+    val DARK = ThemeColors(
+        isDark = true,
+        bg = Color.parseColor("#0B1120"),
+        card = Color.parseColor("#131C31"),
+        field = Color.parseColor("#1E293B"),
+        border = Color.parseColor("#2A3A57"),
+        text = Color.parseColor("#F1F5F9"),
+        sub = Color.parseColor("#94A3B8"),
+        accent = Color.parseColor("#38BDF8"),
+        amber = Color.parseColor("#FBBF24"),
+        amberSoft = Color.parseColor("#2E2412"),
+        red = Color.parseColor("#F87171"),
+        redSoft = Color.parseColor("#35171C"),
+        green = Color.parseColor("#34D399"),
+        greenSoft = Color.parseColor("#0F2D24"),
+        indigo = Color.parseColor("#6366F1"),
+        indigoSoft = Color.parseColor("#1E2248")
+    )
+
+    val LIGHT = ThemeColors(
+        isDark = false,
+        bg = Color.parseColor("#F1F5F9"),
+        card = Color.parseColor("#FFFFFF"),
+        field = Color.parseColor("#F8FAFC"),
+        border = Color.parseColor("#CBD5E1"),
+        text = Color.parseColor("#0F172A"),
+        sub = Color.parseColor("#475569"),
+        accent = Color.parseColor("#0284C7"),
+        amber = Color.parseColor("#B45309"),
+        amberSoft = Color.parseColor("#FEF3C7"),
+        red = Color.parseColor("#DC2626"),
+        redSoft = Color.parseColor("#FEE2E2"),
+        green = Color.parseColor("#059669"),
+        greenSoft = Color.parseColor("#D1FAE5"),
+        indigo = Color.parseColor("#4F46E5"),
+        indigoSoft = Color.parseColor("#E0E7FF")
+    )
+
+    fun of(ctx: Context): ThemeColors = if (Prefs.isDarkApp(ctx)) DARK else LIGHT
 }
 
-class DarkAdapter(ctx: Context, items: List<String>) :
+class ThemedAdapter(ctx: Context, private val c: ThemeColors, items: List<String>) :
     ArrayAdapter<String>(ctx, android.R.layout.simple_spinner_item, items) {
 
     init {
@@ -40,15 +87,15 @@ class DarkAdapter(ctx: Context, items: List<String>) :
 
     override fun getView(position: Int, convertView: View?, parent: ViewGroup): View {
         val tv = super.getView(position, convertView, parent) as TextView
-        tv.setTextColor(Pal.TEXT)
+        tv.setTextColor(c.text)
         tv.textSize = 14f
         return tv
     }
 
     override fun getDropDownView(position: Int, convertView: View?, parent: ViewGroup): View {
         val tv = super.getDropDownView(position, convertView, parent) as TextView
-        tv.setBackgroundColor(Pal.FIELD)
-        tv.setTextColor(Pal.TEXT)
+        tv.setBackgroundColor(c.card)
+        tv.setTextColor(c.text)
         tv.textSize = 14f
         val p = (12 * context.resources.displayMetrics.density).toInt()
         tv.setPadding(p, p, p, p)
@@ -57,6 +104,8 @@ class DarkAdapter(ctx: Context, items: List<String>) :
 }
 
 class Ui(val ctx: Context) {
+
+    val c: ThemeColors = Pal.of(ctx)
 
     fun dp(v: Int): Int = (v * ctx.resources.displayMetrics.density).toInt()
 
@@ -80,7 +129,7 @@ class Ui(val ctx: Context) {
 
     fun card(parent: LinearLayout): LinearLayout {
         val box = col().apply {
-            background = rect(Pal.CARD, 16, Pal.BORDER, 1)
+            background = rect(c.card, 16, c.border, 1)
             setPadding(dp(14), dp(14), dp(14), dp(14))
         }
         val lp = LinearLayout.LayoutParams(
@@ -94,7 +143,7 @@ class Ui(val ctx: Context) {
     fun tv(
         text: CharSequence,
         sp: Float = 14f,
-        color: Int = Pal.TEXT,
+        color: Int = c.text,
         bold: Boolean = false
     ): TextView = TextView(ctx).apply {
         this.text = text
@@ -103,12 +152,18 @@ class Ui(val ctx: Context) {
         if (bold) setTypeface(typeface, Typeface.BOLD)
     }
 
+    fun pill(text: CharSequence, bg: Int, fg: Int, sp: Float = 11.5f): TextView =
+        tv(text, sp, fg, bold = true).apply {
+            background = rect(bg, 10)
+            setPadding(dp(8), dp(4), dp(8), dp(4))
+        }
+
     fun input(hintText: String, number: Boolean = false, decimal: Boolean = false): EditText = EditText(ctx).apply {
         hint = hintText
-        setHintTextColor(Pal.SUB)
-        setTextColor(Pal.TEXT)
+        setHintTextColor(c.sub)
+        setTextColor(c.text)
         textSize = 14f
-        background = rect(Pal.FIELD, 10, Pal.BORDER, 1)
+        background = rect(c.field, 10, c.border, 1)
         setPadding(dp(12), dp(10), dp(12), dp(10))
         inputType = when {
             decimal -> InputType.TYPE_CLASS_NUMBER or InputType.TYPE_NUMBER_FLAG_DECIMAL or InputType.TYPE_NUMBER_FLAG_SIGNED
@@ -117,7 +172,7 @@ class Ui(val ctx: Context) {
         }
     }
 
-    fun btn(label: String, bg: Int = Pal.INDIGO, fg: Int = Color.WHITE, onClick: () -> Unit): Button =
+    fun btn(label: String, bg: Int = c.indigo, fg: Int = Color.WHITE, onClick: () -> Unit): Button =
         Button(ctx).apply {
             text = label
             isAllCaps = false
@@ -133,14 +188,14 @@ class Ui(val ctx: Context) {
     fun check(label: String, checked: Boolean, onChange: (Boolean) -> Unit): CheckBox = CheckBox(ctx).apply {
         text = label
         isChecked = checked
-        setTextColor(Pal.TEXT)
+        setTextColor(c.text)
         textSize = 13.5f
         setOnCheckedChangeListener { _, isChecked -> onChange(isChecked) }
     }
 
     fun spinner(items: List<String>): Spinner = Spinner(ctx).apply {
-        adapter = DarkAdapter(ctx, items)
-        background = rect(Pal.FIELD, 10, Pal.BORDER, 1)
+        adapter = ThemedAdapter(ctx, c, items)
+        background = rect(c.field, 10, c.border, 1)
         setPadding(dp(10), dp(6), dp(10), dp(6))
     }
 
